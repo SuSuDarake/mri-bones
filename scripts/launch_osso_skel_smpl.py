@@ -15,30 +15,110 @@
 import argparse
 import os
 import sys
+import logging
 sys.path.append('./')
+sys.path.append('./deps/SKEL')
+sys.path.append('./deps/OSSO')
+from pathlib import Path
 import numpy as np
 import trimesh
 import open3d as o3d
 from mri_bones.utils.colour_bone import colour_bones
 import subprocess
 import shutil
+import pickle
+# deps
+from skel.alignment.aligner import SkelFitter, load_smpl_seq
+from osso.utils.inference import infer_skeleton
+from osso.utils.pose_skeleton import pose_skeleton
+from osso.utils.star_registration import register_star
+
+# BUG fix
+import os
+os.environ['PYOPENGL_PLATFORM'] = 'egl'
 
 
 # TODO: Run osso as multithredaded script ?
 def run_osso_proc(smpl_mesh_path, output_folder, description, threads, debug, gender):
-    command = [
-        f"{sys.executable}",
-        "deps/OSSO/main.py",  
-        "--mesh_input", smpl_mesh_path, 
-        "--gender", gender,
-        "-v" 
-        ]
-    if(debug):
-        command.append(["-D", "-v"])
-    subprocess.run(command)   
-    # Place results and remove tmp/
-    shutil.copytree("out", "output/osso/")
-    shutil.rmtree("out")
+    # Run as process not from api call
+    #command = [
+    #    f"{sys.executable}",
+    #    "deps/OSSO/main.py",  
+    #    "--mesh_input", smpl_mesh_path, 
+    #    "--gender", gender,
+    #    "-v" 
+    #    ]
+    #if(debug):
+    #    command.append(["-D", "-v"])
+    #subprocess.run(command)   
+    ## Place results and remove tmp/
+    #shutil.copytree("out", output_folder)
+    #shutil.rmtree("out")
+    #print('Saved aligned OSSO sequence to {}'.format(output_folder))
+    
+
+    file_name = Path(smpl_mesh_path).stem
+
+    star_mesh_path = f'{output_folder}/tmp/{file_name}_star_posed.ply'
+    star_pkl_path = f'{output_folder}/tmp/{file_name}_star_posed.pkl'
+
+    skel_mesh_lying_path = f'{output_folder}/tmp/{file_name}_skel_lying.ply'
+    skel_pkl_lying_path = f'{output_folder}/tmp/{file_name}_skel_lying.pkl'
+    star_mesh_lying_path = f'{output_folder}/tmp/{file_name}_star_lying.ply'
+
+    skel_mesh_posed = f'{output_folder}/{file_name}_skel_posed.ply'
+
+    # Lifted from OSSO
+    skin_mesh_path = smpl_mesh_path
+    force_recompute = debug
+    verbose = True
+    display = False
+    
+    # Register STAR to the input body mesh
+    if not os.path.exists(star_pkl_path) or not os.path.exists(star_mesh_path):   
+        logging.info(f'Registering STAR to mesh {skin_mesh_path} ...')
+        register_star(skin_mesh_path, star_mesh_path, star_pkl_path, gender, display=False, verbose=verbose)
+        logging.info(f'STAR registration saved as {star_pkl_path}.')  
+    else:
+        logging.info(f'STAR registration already exists in {star_pkl_path}. Force (-F) too recompute')  
+        
+    # Infer the skeleton in lying down pose
+    if not os.path.exists(skel_pkl_lying_path) or force_recompute:
+        logging.info(f'Inferring the skeleton for skin {star_pkl_path} ...')  
+        infer_skeleton(star_pkl_path, skel_mesh_lying_path, skel_pkl_lying_path, star_mesh_lying_path, gender, display=display, verbose=verbose, per_parts=True)
+        logging.info(f'Inferred skeleton mesh saved as {skel_mesh_lying_path}.')
+    else:
+        logging.info(f'Inferred lying down skeleton already exists in {skel_mesh_lying_path}. Force (-F) too recompute')  
+    
+    #Pose the skeleton to the target pose
+    if not os.path.exists(skel_mesh_posed) or force_recompute:
+        logging.info(f'Posing the inferred skeleton to match the target pose {star_mesh_path} ...') 
+        for path in [skel_pkl_lying_path, star_mesh_lying_path, star_mesh_path] :
+            assert os.path.exists(path), f'Missing file {path}'
+            
+        pose_skeleton(skel_pkl_lying_path, star_mesh_lying_path, star_mesh_path, skel_mesh_posed, use_fast=True, display=display, verbose=verbose, per_parts=True)
+        logging.info(f'Posed skeleton saved as {skel_mesh_posed}.')
+    else:
+        logging.info(f'Posed skeleton already exists in {skel_mesh_posed}. Force (-F) too recompute') 
+
+def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, gender):
+    # Open folder
+    data = pickle.load(open(smpl_data_path, 'rb'))    
+    # Change working dir for skel
+    proj_cwd = os.getcwd()
+    os.chdir(os.path.join(proj_cwd, 'deps', 'SKEL'))
+    skel_fitter = SkelFitter(gender=gender, device='cuda:0')
+    skel_seq = skel_fitter.fit(data['smpl_dict']['trans'].reshape(1,-1), 
+                               data['smpl_dict']['betas'].reshape(1,-1)[:,:10], 
+                               data['smpl_dict']['pose'].reshape(1,-1), 
+                               batch_size = 1,
+                               skel_data_init=None, 
+                               force_recompute=True,
+                               debug=debug,)
+    # Change back
+    os.chdir(proj_cwd)
+    pickle.dump(skel_seq, open(output_folder, 'wb'))
+    print('Saved aligned SKEL sequence to {}'.format(output_folder))
 
 def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender):
     # Manage folders
@@ -51,6 +131,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     # Read SMPL and normal pointcloud
     data_path = os.path.join(dataset_path, sequence_id, "pc")
     smpl_path = os.path.join(dataset_path, sequence_id, "img_0_freev.ply" )
+    smpl_data_path = os.path.join(dataset_path, sequence_id, "smpl", (os.listdir(os.path.join(dataset_path, sequence_id, "smpl"))[0]))
     # TODO: use as API ?
     # SMPL_mesh
     smpl_mesh = o3d.io.read_triangle_mesh(smpl_path)
@@ -62,7 +143,8 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         
     #launch osso and skel
     # TODO: missing a few things for skel integration
-    run_osso_proc(smpl_path, output_folder, description, threads, debug, gender)
+    #run_osso_proc(smpl_path, os.path.join(output_folder, f"{sequence_id}", "osso"), description, threads, debug, gender)
+    run_skel_proc(smpl_data_path, os.path.join(output_folder, f"{sequence_id}", "skel"), description, threads, debug, gender)
     
 
     return
@@ -80,6 +162,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
+
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
     parser.add_argument("--description", "-d", type=str, default="", required=False,
                         help="Optional description to add to the output file.")
@@ -90,5 +173,10 @@ if __name__ == "__main__":
      
     parser.add_argument("--debug", action="store_true", required=False)
     args = parser.parse_args()
-    
-    main(**vars(args),)  
+    if(args.sequence_id == "all"):
+        # Parse entire datase
+        list_of_sids = sorted(os.listdir(args.dataset_path))
+        for sid in list_of_sids:
+            main(**vars(args),sequence_id=sid)    
+    else:
+        main(**vars(args),)  
