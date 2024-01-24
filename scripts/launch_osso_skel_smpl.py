@@ -23,12 +23,21 @@ from pathlib import Path
 import numpy as np
 import trimesh
 import open3d as o3d
-from mri_bones.utils.colour_bone import colour_bones
+from mri_bones.utils.bones import colour_bones
 import subprocess
 import shutil
 import pickle
+import torch
+
+from mri_bones.utils.process_geom import compare_skels
+
+
 # deps
 from skel.alignment.aligner import SkelFitter, load_smpl_seq
+from aitviewer.renderables.skel import SKELSequence
+
+from psbody.mesh import Mesh
+
 from osso.utils.inference import infer_skeleton
 from osso.utils.pose_skeleton import pose_skeleton
 from osso.utils.star_registration import register_star
@@ -37,9 +46,20 @@ from osso.utils.star_registration import register_star
 import os
 os.environ['PYOPENGL_PLATFORM'] = 'egl'
 
+def skel_wrapper(func):
+    # Change directories for skell funcs
+    def wrap(*args, **kwargs):
+        #Change working dir for skel
+        proj_cwd = os.getcwd()
+        os.chdir(os.path.join(proj_cwd, 'deps', 'SKEL'))
+        func(**args, **kwargs)
+        # Change back
+        os.chdir(proj_cwd)
+    return wrap
+
 
 # TODO: Run osso as multithredaded script ?
-def run_osso_proc(smpl_mesh_path, output_folder, description, threads, debug, gender):
+def run_osso_proc(smpl_mesh_path, output_folder, description, threads, debug, gender, force=False):
     # Run as process not from api call
     #command = [
     #    f"{sys.executable}",
@@ -101,31 +121,68 @@ def run_osso_proc(smpl_mesh_path, output_folder, description, threads, debug, ge
     else:
         logging.info(f'Posed skeleton already exists in {skel_mesh_posed}. Force (-F) too recompute') 
 
-def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, gender):
+def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, gender, force=False, device='cuda:0'):
     # Open folder
-    data = pickle.load(open(smpl_data_path, 'rb'))    
+    data = pickle.load(open(smpl_data_path, 'rb'))   
+    
+    # If debug and result pickle exists
+    if(not os.path.exists(os.path.join(output_folder, "skel.pkl")) or debug): 
+        # Change working dir for skel
+        proj_cwd = os.getcwd()
+        os.chdir(os.path.join(proj_cwd, 'deps', 'SKEL'))
+        batch_size = 5
+        skel_fitter = SkelFitter(gender=gender, device=device)
+        skel_seq = skel_fitter.fit(np.repeat(data['smpl_dict']['trans'].reshape(1,-1), batch_size, axis=0).reshape(batch_size,-1), 
+                                np.repeat(data['smpl_dict']['betas'].reshape(1,-1), batch_size, axis=0).reshape(batch_size,-1)[:,:10], 
+                                np.repeat(data['smpl_dict']['pose'].reshape(1,-1), batch_size, axis=0).reshape(batch_size,-1), 
+                                batch_size = batch_size,
+                                skel_data_init=None, 
+                                force_recompute=True,
+                                debug=debug,)
+        # Change back
+        os.chdir(proj_cwd)
+        pickle.dump(skel_seq, open(os.path.join(output_folder, "skel.pkl"), 'wb'))
+        print('Saved aligned SKEL sequence to {}'.format(output_folder))
+        skel_layer = skel_fitter.skel
+    else:
+        skel_seq = pickle.load(open(os.path.join(output_folder, "skel.pkl"), 'rb'))
+        # Change working dir for skel
+        from skel.skel_model import SKEL
+        proj_cwd = os.getcwd()
+        os.chdir(os.path.join(proj_cwd, 'deps', 'SKEL'))
+        skel_layer = SKEL(gender).to(device)
+        # Change back
+        os.chdir(proj_cwd)
+    # Save mesh
     # Change working dir for skel
     proj_cwd = os.getcwd()
     os.chdir(os.path.join(proj_cwd, 'deps', 'SKEL'))
-    skel_fitter = SkelFitter(gender=gender, device='cuda:0')
-    skel_seq = skel_fitter.fit(data['smpl_dict']['trans'].reshape(1,-1), 
-                               data['smpl_dict']['betas'].reshape(1,-1)[:,:10], 
-                               data['smpl_dict']['pose'].reshape(1,-1), 
-                               batch_size = 1,
-                               skel_data_init=None, 
-                               force_recompute=True,
-                               debug=debug,)
+    skel_seq = SKELSequence(skel_layer=skel_layer, 
+                            betas=torch.tensor(skel_seq['betas'], device=device), 
+                            poses_body=torch.tensor(skel_seq['poses'], device=device), 
+                            trans=torch.tensor(skel_seq['trans'], device=device), 
+                            poses_type='skel', 
+                            is_rigged=True, show_joint_angles=True, name='SKEL', z_up=False,
+                            skinning_weights_color=False,
+                            device=device
+                            )
     # Change back
     os.chdir(proj_cwd)
-    pickle.dump(skel_seq, open(output_folder, 'wb'))
-    print('Saved aligned SKEL sequence to {}'.format(output_folder))
-
+    skel_mesh = Mesh(skel_seq.skel_vertices[-1], skel_seq.skel_faces)
+    skin_mesh = Mesh(skel_seq.skin_vertices[-1], skel_seq.skin_faces)
+    skel_mesh.write_ply(os.path.join(output_folder, f'skel_inf.ply'))
+    skin_mesh.write_ply(os.path.join(output_folder, f'skin_inf.ply'))
+    
+    
+    
 def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender):
+    osso_out_path = os.path.join(output_folder, f"{sequence_id}", "osso")
+    skel_out_path = os.path.join(output_folder, f"{sequence_id}", "skel")
     # Manage folders
     os.makedirs(output_folder, exist_ok=True)
     os.makedirs(os.path.join(output_folder, f"{sequence_id}"), exist_ok=True)
-    os.makedirs(os.path.join(output_folder, f"{sequence_id}", "osso"), exist_ok=True)
-    os.makedirs(os.path.join(output_folder, f"{sequence_id}", "skel"), exist_ok=True)
+    os.makedirs(osso_out_path, exist_ok=True)
+    os.makedirs(skel_out_path, exist_ok=True)
 
 
     # Read SMPL and normal pointcloud
@@ -139,12 +196,21 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     pc_dict = {}
     for bp in colour_bones.keys():
         pc_path = os.path.join(data_path, bp+"_pc.ply")
-        pc_dict[bp] = o3d.io.read_point_cloud(pc_path)
+        #pc_dict[bp] = o3d.io.read_point_cloud(pc_path)
         
     #launch osso and skel
     # TODO: missing a few things for skel integration
-    #run_osso_proc(smpl_path, os.path.join(output_folder, f"{sequence_id}", "osso"), description, threads, debug, gender)
-    run_skel_proc(smpl_data_path, os.path.join(output_folder, f"{sequence_id}", "skel"), description, threads, debug, gender)
+    if(not os.path.exists(osso_out_path)):
+        run_osso_proc(smpl_path, osso_out_path, description, threads, debug, gender)
+    if(not os.path.exists(skel_out_path)):
+        run_skel_proc(smpl_data_path, skel_out_path, description, threads, debug, gender)
+    # Create results struct
+    for bone_segment in colour_bones.keys():
+        #gt_pc_path = os.path.join(data_path, bp+"_pc.ply")
+        for bone in colour_bones.keys():
+            compare_skels(dataset_path, output_folder, sequence_id, "osso", bone)
+            print()
+      
     
 
     return
