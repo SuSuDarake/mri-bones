@@ -97,7 +97,7 @@ def run_osso_proc(smpl_mesh_path, output_folder, description, threads, debug, ge
     # Register STAR to the input body mesh
     if not os.path.exists(star_pkl_path) or not os.path.exists(star_mesh_path):   
         logging.info(f'Registering STAR to mesh {skin_mesh_path} ...')
-        register_star(skin_mesh_path, star_mesh_path, star_pkl_path, gender, display=False, verbose=verbose)
+        register_star(skin_mesh_path, star_mesh_path, star_pkl_path, gender, display=display, verbose=verbose)
         logging.info(f'STAR registration saved as {star_pkl_path}.')  
     else:
         logging.info(f'STAR registration already exists in {star_pkl_path}. Force (-F) too recompute')  
@@ -187,8 +187,9 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
 
     # Read SMPL and normal pointcloud
     data_path = os.path.join(dataset_path, sequence_id, "pc")
-    smpl_path = os.path.join(dataset_path, sequence_id, "img_0_freev.ply" )
-    smpl_data_path = os.path.join(dataset_path, sequence_id, "smpl", (os.listdir(os.path.join(dataset_path, sequence_id, "smpl"))[0]))
+    freevert_path = os.path.join(dataset_path, sequence_id, "img_0_freev.ply" )
+    smpl_path = os.path.join(dataset_path, sequence_id, "mri_smpl.ply" )
+    #smpl_data_path = os.path.join(dataset_path, sequence_id, "smpl", (os.listdir(os.path.join(dataset_path, sequence_id, "smpl"))[0]))
     # TODO: use as API ?
     # SMPL_mesh
     smpl_mesh = o3d.io.read_triangle_mesh(smpl_path)
@@ -200,11 +201,15 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         
     #launch osso and skel
     # TODO: missing a few things for skel integration
-    if(not os.path.exists(osso_out_path)):
-        run_osso_proc(smpl_path, osso_out_path, description, threads, debug, gender)
+    if(not os.path.exists(osso_out_path) or True):
+        run_osso_proc(smpl_path, os.path.join(output_folder, f"{sequence_id}", "osso_smpl"), description, threads, debug, gender)
+        run_osso_proc(freevert_path, os.path.join(output_folder, f"{sequence_id}", "osso_freev"), description, threads, debug, gender)
+    return
+    
     if(not os.path.exists(skel_out_path)):
         run_skel_proc(smpl_data_path, skel_out_path, description, threads, debug, gender)
     # Create results struct
+    return
     for bone_segment in colour_bones.keys():
         #gt_pc_path = os.path.join(data_path, bp+"_pc.ply")
         for bone in colour_bones.keys():
@@ -216,7 +221,6 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     return
 
 if __name__ == "__main__":
-    
     def str2bool(v):
         if v.lower() in ('yes', 'true', 't', 'y', '1'):
             return True

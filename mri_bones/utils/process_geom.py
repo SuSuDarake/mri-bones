@@ -37,11 +37,22 @@ def compare_skels(data_path, output_folder, sid, model, bone):
     
     # Create pc
     import matplotlib.cm as cm
-    colour=cm.rainbow(np.asarray(pc_dists))
-    pointcloud =  o3d.geometry.PointCloud()
-    pointcloud.points = o3d.utility.Vector3dVector(np.asarray(gt_pc.points))
-    pointcloud.colors = o3d.utility.Vector3dVector((colour[:,:3]*255.).astype(int))
-    #pointcloud.normals = o3d.cpu.pybind.utility.Vector3dVector(self._normals)
     # Create matplotlib figs
-    print()
+    import matplotlib.pyplot as plt
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection = '3d')
+    p = ax.scatter(np.asarray(gt_pc.points)[:,1], np.asarray(gt_pc.points)[:,0], np.asarray(gt_pc.points)[:,2], c = pc_dists, cmap='hot')
+    plt.colorbar(p, label="Point cloud distances", orientation="horizontal")
+    fig.tight_layout()
+    ax.set_aspect('equal', adjustable='box')
+    plt.savefig("./output/gt_dsts.png", dpi=1200)
+    
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection = '3d')
+    p = ax.scatter(np.asarray(osso_pc.points)[:,1], np.asarray(osso_pc.points)[:,0], np.asarray(osso_pc.points)[:,2], c = mesh_dists, cmap='hot')
+    plt.colorbar(p, label="Point cloud distances", orientation="horizontal")
+    fig.tight_layout()
+    ax.set_aspect('equal', adjustable='box')
+    plt.savefig("./output/osso_dsts.png", dpi=1200)
+    print("./output/gt_dsts.png")
     return
