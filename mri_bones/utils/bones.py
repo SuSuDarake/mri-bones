@@ -64,21 +64,21 @@ skel_color_arr_np = np.array([
     [128., 128., 128,],]
 )
 
-
+# GT to model bones corresppondances
 bone_to_bone_correspondances = {
     "osso": {
-        "Femur": ["15_LeftLeg1", "17_RighttLeg1"],
+        "Femur": ["15_LeftLeg1", "17_RightLeg1"],
         "Tibia-Fibula": ["16_LeftLeg2", "18_RightLeg2"],
         "Pelvis": ["0_Pelvis"],
-        "Humerus": ["9_LeftArm1", "10_RighttArm1"],
-        "Radius-Ulna": ["11_LeftArm2", "12_RighttArm2"],
+        "Humerus": ["9_LeftArm1", "10_RightArm1"],
+        "Radius-Ulna": ["11_LeftArm2", "12_RightArm2"],
         "Teeth": None,},
     "skel": {
-        "Femur": [1, 6],
-        "Tibia-Febula": [2, 7],
-        "Pelvis": [0, ],
-        "Humerus": [15, 20],
-        "Radius-Ulna": [16, 17, 21, 22],
+        "Femur": ["femur_r", "femur_l"],
+        "Tibia-Fibula": ["tibia_r", "tibia_l"],
+        "Pelvis": ["pelvis", ],
+        "Humerus": ["humerus_r", "humerus_l"],
+        "Radius-Ulna": ["ulna_r", "radius_r", "ulna_l", "radius_l"],
         "Teeth": None
     }
 }

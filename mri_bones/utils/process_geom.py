@@ -14,10 +14,148 @@
 import torch
 import numpy as np
 import open3d as o3d
+from pytorch3d.structures import Meshes, Pointclouds
+import trimesh
+from dataclasses import dataclass, fields
+from typing import Optional
+
+
 import mri_bones.utils.bones as bones
+from mri_bones.geometry.objectives import py3d_point_mesh_face_distance
 
 
 
+#===========================================================================================
+# Rudimentary mesh and pointcloud structs, mappable to torch and trimesh
+@dataclass
+class geom_struct_:
+    graph_nodes: Optional[torch.Tensor] = None
+    graph_edges: Optional[torch.Tensor] = None
+    graph_attribs: Optional[torch.Tensor] = None
+    mappable_graph_attribs: Optional[torch.Tensor] = None
+
+    def __getitem__(self, key):
+        return getattr(self, key)
+
+    def get(self, key, default=None):
+        return getattr(self, key, default)
+
+    def __iter__(self):
+        return self.keys()
+
+    def keys(self):
+        keys = [t.name for t in fields(self)]
+        return iter(keys)
+
+    def values(self):
+        values = [getattr(self, t.name) for t in fields(self)]
+        return iter(values)
+
+    def items(self):
+        data = [(t.name, getattr(self, t.name)) for t in fields(self)]
+        return iter(data)
+    
+@dataclass
+class rudim_mesh(geom_struct_):
+    vertices: Optional[torch.Tensor] = None
+    faces: Optional[torch.Tensor] = None
+    verts_colours: Optional[torch.Tensor] = None
+    texture_atlas: Optional[torch.Tensor] = None
+    
+    # TODO: fix interface for verts coors and UV texture 
+    def to_py3d(self, device='cpu', **kwargs):
+        return Meshes(verts=self.vertices, faces=self.faces, textures=self.texture_atlas,**kwargs).to(device)
+    
+    def to_trimesh(self, **kwargs):
+        return trimesh.Trimesh(vertices=self.vertices,faces=self.faces.numpy())
+
+
+@dataclass
+class rudim_pointcloud(geom_struct_):
+    points: Optional[torch.Tensor] = None
+    points: Optional[torch.Tensor] = None
+    points_colours: Optional[torch.Tensor] = None
+    
+    def to_py3d(self, device='cpu', **kwargs):
+        return Pointclouds(points=self.points, normals=self.normals, features=self.points_colours, **kwargs).to(device)
+    
+    def to_trimesh(self, **kwargs):
+        return trimesh.points.PointCloud(self.points, colors=self.points_colours, **kwargs)
+
+
+#===========================================================================================
+# Pytorch3d based comparison
+# TODO: rudim mesh
+def compare_bone_mesh_to_pcd(vertices, faces, points, type="p2m", device='cpu', dtype='torch.float32'):
+    assert type=="p2m" or type=="m2p"
+    s2m_distance, m2s_distance, s2m_inds, m2s_inds = py3d_point_mesh_face_distance(
+        meshes=Meshes(verts=vertices, faces=faces.unsqueeze(dim=0)),
+        pcls=Pointclouds(points=torch.tensor(points, dtype=dtype,device=device).unsqueeze(dim=0)),
+        do_f2p=not (type=='p2m'))
+    return s2m_distance, m2s_distance, s2m_inds, m2s_inds
+
+
+
+""" Python script to extract a submesh give an input mesh vertices and faces array and a list of vertices or faces to keep."""
+# Taken from https://gist.github.com/MarilynKeller/ef9c86ae45ffef793b2b67ed31361820
+# Thanks Marilyn!
+def get_submesh(verts, faces, verts_retained=None, faces_retained=None, min_vert_in_face=2):
+    '''
+        Given a mesh, create a (smaller) submesh
+        indicate faces or verts to retain as indices or boolean
+        verts : Input mesh vertices (Nx3)
+        faces : Input mesh faces (Fx3)
+        verts_retained : list of the vertices indices to keep
+        @return new_verts: the new array of 3D vertices
+                new_faces: the new array of faces
+                bool_faces: the faces indices wrt the input mesh
+                vetex_ids: the vertex_ids wrt the input mesh
+        '''
+
+    if verts_retained is not None:
+        # Transform indices into bool array
+        if verts_retained.dtype != 'bool':
+            vert_mask = np.zeros(len(verts), dtype=bool)
+            vert_mask[verts_retained] = True
+        else:
+            vert_mask = verts_retained
+
+        # Faces with at least min_vert_in_face vertices
+        bool_faces = np.sum(vert_mask[faces.ravel()].reshape(-1, 3), axis=1) > min_vert_in_face
+
+    elif faces_retained is not None:
+        # Transform indices into bool array
+        if faces_retained.dtype != 'bool':
+            bool_faces = np.zeros(len(faces_retained), dtype=bool)
+        else:
+            bool_faces = faces_retained
+
+    new_faces = faces[bool_faces]
+    # just in case additional vertices are added
+    vertex_ids = np.where(vert_mask)[0]
+
+    oldtonew = -1 * np.ones([len(verts)])
+    oldtonew[vertex_ids] = range(0, len(vertex_ids))
+
+    new_verts = verts[vertex_ids]
+    new_faces = oldtonew[new_faces].astype('int32')
+
+    return (new_verts, new_faces, bool_faces, vertex_ids)
+
+
+def merge_meshes_from_paths(list_of_mesh_paths):
+    combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_mesh_paths])
+    return rudim_mesh(vertices=combined.vertices, faces=combined.faces)
+
+def merge_meshes(list_of_mesh_paths):
+    return trimesh.util.concatenate(list_of_mesh_paths)
+
+def merge_pointclouds_from_paths(list_of_pcd_paths):
+    combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_pcd_paths])
+    return rudim_pointcloud(points=combined.vertices, )
+
+#===========================================================================================
+# O3d legacy comparison
 def compare_skels_hit(gt_bone_path, hit_bone_path, data_path, output_folder, sid, model, bone):
     # get paths for meshes
     osso_mesh_path = bones.inferrred_bone_path(output_folder, sid, model, None)
@@ -82,48 +220,3 @@ def compare_skels(data_path, output_folder, sid, model, bone):
     print("./output/gt_dsts.png")
     return
 
-""" Python script to extract a submesh give an input mesh vertices and faces array and a list of vertices or faces to keep."""
-# Taken from https://gist.github.com/MarilynKeller/ef9c86ae45ffef793b2b67ed31361820
-# Thanks Marilyn!
-def get_submesh(verts, faces, verts_retained=None, faces_retained=None, min_vert_in_face=2):
-    '''
-        Given a mesh, create a (smaller) submesh
-        indicate faces or verts to retain as indices or boolean
-        verts : Input mesh vertices (Nx3)
-        faces : Input mesh faces (Fx3)
-        verts_retained : list of the vertices indices to keep
-        @return new_verts: the new array of 3D vertices
-                new_faces: the new array of faces
-                bool_faces: the faces indices wrt the input mesh
-                vetex_ids: the vertex_ids wrt the input mesh
-        '''
-
-    if verts_retained is not None:
-        # Transform indices into bool array
-        if verts_retained.dtype != 'bool':
-            vert_mask = np.zeros(len(verts), dtype=bool)
-            vert_mask[verts_retained] = True
-        else:
-            vert_mask = verts_retained
-
-        # Faces with at least min_vert_in_face vertices
-        bool_faces = np.sum(vert_mask[faces.ravel()].reshape(-1, 3), axis=1) > min_vert_in_face
-
-    elif faces_retained is not None:
-        # Transform indices into bool array
-        if faces_retained.dtype != 'bool':
-            bool_faces = np.zeros(len(faces_retained), dtype=bool)
-        else:
-            bool_faces = faces_retained
-
-    new_faces = faces[bool_faces]
-    # just in case additional vertices are added
-    vertex_ids = np.where(vert_mask)[0]
-
-    oldtonew = -1 * np.ones([len(verts)])
-    oldtonew[vertex_ids] = range(0, len(vertex_ids))
-
-    new_verts = verts[vertex_ids]
-    new_faces = oldtonew[new_faces].astype('int32')
-
-    return (new_verts, new_faces, bool_faces, vertex_ids)

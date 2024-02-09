@@ -21,14 +21,11 @@ sys.path.append('./deps/SKEL')
 sys.path.append('./deps/OSSO')
 from pathlib import Path
 import numpy as np
-import trimesh
-import open3d as o3d
-from mri_bones.utils.bones import colour_bones
+from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances
 import datetime
-from psbody.mesh import Mesh
 
 # Project deps
-from mri_bones.utils.process_geom import compare_skels, compare_skels_hit
+from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, merge_meshes_from_paths, merge_pointclouds_from_paths
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel 
     
@@ -37,10 +34,10 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     osso_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "osso")
     skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel")
     log_path = os.path.join(output_folder, 'log.txt')
+    
     # Manage folders
     os.makedirs(output_folder, exist_ok=True)
     os.makedirs(os.path.join(output_folder, gender, f"{sequence_id}"), exist_ok=True)
-    
     os.makedirs(osso_out_path, exist_ok=True)
     os.makedirs(skel_out_path, exist_ok=True)
 
@@ -62,10 +59,12 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     assert os.path.exists(smpl_data_path)
 
     # Segmented bones pc
-    pc_dict = {}
+    print()
+    print("# Loading ground truth pointclouds")
+    gt_pc_paths = {}
     for bp in colour_bones.keys():
         pc_path = os.path.join(data_path, bp+"_pc.ply")
-        pc_dict[bp] = pc_path
+        gt_pc_paths[bp] = pc_path
         assert os.path.exists(pc_path)
         
     #launch osso and skel
@@ -80,6 +79,17 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         return None
     
     # Compare bone per bone
+    
+    for bone in colour_bones:
+        # Get osso and skel equivalents as mesh
+        skel_bone_path = [os.path.join(skel_out_path, f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
+        osso_bone_path = [os.path.join(osso_out_path, "img_0_freev_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone] ]
+        # Combine the meshes that need be combining
+        combined_mesh_skel = merge_meshes_from_paths(osso_bone_path)
+        combined_mesh_osso = merge_meshes_from_paths(skel_bone_path)
+        combined_pcd_gt = merge_pointclouds_from_paths([gt_pc_paths[bone]]) 
+        #compare_bone_mesh_to_pcd()
+        print()
     
 
     return None
