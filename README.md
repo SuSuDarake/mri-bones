@@ -16,3 +16,10 @@ git clone https://gitlab.inria.fr/varora/mri-bones.git
 
 ## License
 Apache 2.0
+
+
+
+
+
+pip3 install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+PYTORCH3D_NO_NINJA=1 pip install "git+https://github.com/facebookresearch/pytorch3d.git"

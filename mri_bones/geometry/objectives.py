@@ -43,7 +43,7 @@ def py3d_point_mesh_face_distance(meshes: Meshes, pcls: Pointclouds, do_f2p=True
         loss: The `point_face(mesh, pcl) + face_point(mesh, pcl)` distance
             between all `(mesh, pcl)` in a batch averaged across the batch.
     """
-    from mri_bones.objectives.pytorch3d_point_mesh_distance import point_face_distance, face_point_distance
+    from mri_bones.geometry.pytorch3d_mesh_distance import point_face_distance, face_point_distance
 
     if len(meshes) != len(pcls):
         raise ValueError("meshes and pointclouds must be equal sized batches")

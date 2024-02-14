@@ -16,9 +16,9 @@ import numpy as np
 import open3d as o3d
 from pytorch3d.structures import Meshes, Pointclouds
 import trimesh
-from dataclasses import dataclass, fields
-from typing import Optional
-
+from dataclasses import dataclass, fields, Field
+from typing import Optional, Tuple
+from numpy.typing import ArrayLike
 
 import mri_bones.utils.bones as bones
 from mri_bones.geometry.objectives import py3d_point_mesh_face_distance
@@ -27,6 +27,9 @@ from mri_bones.geometry.objectives import py3d_point_mesh_face_distance
 
 #===========================================================================================
 # Rudimentary mesh and pointcloud structs, mappable to torch and trimesh
+### <!!!!!!!> warning: due to the fact that this project uses chumpy (which is incompatible with the newest versions of numpy), I cannot use typing 
+### for attribute conversions. Which means that this class in this project  is mono typed (either torch.tensor, or None). Do not add any other attribute 
+### other than torch tensors otherwise this breaks!
 @dataclass
 class geom_struct_:
     graph_nodes: Optional[torch.Tensor] = None
@@ -55,6 +58,28 @@ class geom_struct_:
         data = [(t.name, getattr(self, t.name)) for t in fields(self)]
         return iter(data)
     
+    def to_device(self, device='cpu'):
+        cls_fields: Tuple[Field, ...] = fields(self.__class__)
+        for field in cls_fields:
+            # This check is to avoid fields annotated with other types than torch.tensor
+            if isinstance(getattr(self, field.name), type(torch.tensor)):
+                setattr(self, field.name, getattr(self, field.name).to(device))
+                
+    def to_torch(self, device='cpu'):
+        cls_fields: Tuple[Field, ...] = fields(self.__class__)
+        for field in cls_fields:
+            # This check is to avoid fields annotated with other types than mappable to torch.tensor
+            if type(getattr(self, field.name)) is np.ndarray:
+                setattr(self, field.name, torch.tensor(getattr(self, field.name), device=device))
+        return self
+           
+    def to_cpu(self,):
+        self.to_device('cpu')
+        
+    def to_gpu(self,):
+        self.to_device('cuda')
+        
+    
 @dataclass
 class rudim_mesh(geom_struct_):
     vertices: Optional[torch.Tensor] = None
@@ -68,6 +93,7 @@ class rudim_mesh(geom_struct_):
     
     def to_trimesh(self, **kwargs):
         return trimesh.Trimesh(vertices=self.vertices,faces=self.faces.numpy())
+    
 
 
 @dataclass
@@ -86,13 +112,22 @@ class rudim_pointcloud(geom_struct_):
 #===========================================================================================
 # Pytorch3d based comparison
 # TODO: rudim mesh
-def compare_bone_mesh_to_pcd(vertices, faces, points, type="p2m", device='cpu', dtype='torch.float32'):
+def compare_bone_mesh_to_pcd_rudim(vertices, faces, points, type="p2m", device='cpu', dtype=torch.float32):
+    if(type=="p2m" or type=="m2p"):
+        s2m_distance, m2s_distance, s2m_inds, m2s_inds = py3d_point_mesh_face_distance(
+            meshes=Meshes(verts=vertices.unsqueeze(0).to(device), faces=faces.unsqueeze(0).to(device)).to(device),
+            pcls=Pointclouds(points=points.to(dtype=dtype,device=device).unsqueeze(dim=0)).to(device),
+            do_f2p=not (type=='p2m'))
+        return s2m_distance, m2s_distance, s2m_inds, m2s_inds
+    else:
+        print(f"Metric {type} is not implemented! None result")
+        return None
+
+def compare_bone_mesh_to_pcd(mesh, pcd, type="p2m", device='cpu', dtype=torch.float32):
     assert type=="p2m" or type=="m2p"
-    s2m_distance, m2s_distance, s2m_inds, m2s_inds = py3d_point_mesh_face_distance(
-        meshes=Meshes(verts=vertices, faces=faces.unsqueeze(dim=0)),
-        pcls=Pointclouds(points=torch.tensor(points, dtype=dtype,device=device).unsqueeze(dim=0)),
-        do_f2p=not (type=='p2m'))
-    return s2m_distance, m2s_distance, s2m_inds, m2s_inds
+    s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd_rudim(
+        vertices=mesh.vertices.to(dtype), faces=mesh.faces, points=pcd.points, type=type, device=device, dtype=dtype)
+    return s2m_distance.cpu(), m2s_distance.cpu() if m2s_distance is not None else None, s2m_inds.cpu(), m2s_inds.cpu() if m2s_inds is not None else None
 
 
 
@@ -145,14 +180,14 @@ def get_submesh(verts, faces, verts_retained=None, faces_retained=None, min_vert
 
 def merge_meshes_from_paths(list_of_mesh_paths):
     combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_mesh_paths])
-    return rudim_mesh(vertices=combined.vertices, faces=combined.faces)
+    return rudim_mesh(vertices=combined.vertices.view(np.ndarray), faces=combined.faces.view(np.ndarray)).to_torch()
 
 def merge_meshes(list_of_mesh_paths):
     return trimesh.util.concatenate(list_of_mesh_paths)
 
 def merge_pointclouds_from_paths(list_of_pcd_paths):
     combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_pcd_paths])
-    return rudim_pointcloud(points=combined.vertices, )
+    return rudim_pointcloud(points=combined.vertices.view(np.ndarray), ).to_torch()
 
 #===========================================================================================
 # O3d legacy comparison
