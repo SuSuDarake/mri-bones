@@ -94,7 +94,10 @@ class rudim_mesh(geom_struct_):
     def to_trimesh(self, **kwargs):
         return trimesh.Trimesh(vertices=self.vertices,faces=self.faces.numpy())
     
-
+    def to_o3d(self, **kwargs):
+        pcd = o3d.geometry.PointCloud()
+        pcd.points = o3d.utility.Vector3dVector(self.vertices)
+        return pcd
 
 @dataclass
 class rudim_pointcloud(geom_struct_):
@@ -107,6 +110,11 @@ class rudim_pointcloud(geom_struct_):
     
     def to_trimesh(self, **kwargs):
         return trimesh.points.PointCloud(self.points, colors=self.points_colours, **kwargs)
+    
+    def to_o3d(self, **kwargs):
+        pcd = o3d.geometry.PointCloud()
+        pcd.points = o3d.utility.Vector3dVector(self.points)
+        return pcd
 
 
 #===========================================================================================

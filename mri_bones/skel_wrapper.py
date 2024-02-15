@@ -118,7 +118,8 @@ def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, ge
     skin_mesh.write_ply(os.path.join(output_folder, f'skin_inf.ply'))
     
     # Generate meshes from indexes
-    for bone, idx in zip(['pelvis', "femur_r", "femur_l", "tibia_r", "tibia_l", "humerus_l", "humerus_r", "radius_r", "radius_l", "ulna_r", "ulna_l"], [0,1,6,2,7,5,20,17,20,16,21]):
+    for bone, idx in zip(['pelvis', "femur_r", "femur_l", "tibia_r", "tibia_l", "humerus_l", "humerus_r", "radius_r", "radius_l", "ulna_r", "ulna_l"], 
+                      [0,1,6,2,7,15,20,17,22,16,21]):
         idx = np.where(vertex_to_part==idx)[0]
         new_verts, new_faces, bool_faces, vertex_ids = get_submesh(skel_mesh.v, skel_mesh.f, verts_retained=idx)
         submesh = trimesh.Trimesh(vertices=new_verts, faces=new_faces, process=False, maintain_order=True)
