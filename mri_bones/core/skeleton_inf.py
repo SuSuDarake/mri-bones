@@ -1,0 +1,260 @@
+# Copyright 2024 adakri
+# 
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+# 
+#     http://www.apache.org/licenses/LICENSE-2.0
+# 
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import argparse
+import math
+import os
+import pickle
+import torch
+from pathlib import Path
+import numpy as np
+from tqdm import trange
+import pandas as pd
+import torch.nn.functional as F
+
+from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim
+from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances
+import mri_bones.osso_wrapper  as osso
+import mri_bones.skel_wrapper as skel 
+from mri_bones.utils.misc import exception_handle
+
+class skeletonInference(object):
+    def __init__(self, dataset_path, sequence_id, output_folder, description, threads, debug, gender, just_fit_skel, device='cpu') -> None:
+        self._dataset_path =  dataset_path
+        self._sequence_id =  sequence_id
+        self._output_folder =  output_folder
+        self._description = description
+        self._threads = threads
+        self._debug = debug
+        self._gender = gender
+        self._just_fit_skel = just_fit_skel
+        self._device = device
+        self._gt_pc_paths = {}
+        
+        # Set paths
+        assert os.path.exists(os.path.join(dataset_path, gender, sequence_id))
+        self._osso_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "osso")
+        self._skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel")
+        self._results_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "results")
+        self._log_path = os.path.join(output_folder, 'log.txt')
+            
+        # Manage folders
+        os.makedirs(self._output_folder, exist_ok=True)
+        os.makedirs(os.path.join(self._output_folder, gender, f"{sequence_id}"), exist_ok=True)
+        os.makedirs(self._osso_out_path, exist_ok=True)
+        os.makedirs(self._skel_out_path, exist_ok=True)
+        os.makedirs(self._results_out_path, exist_ok=True)
+        
+    # properties for batch interfacing
+    def get_osso_out_path(self, gender, sequence_id)-> str:
+        return os.path.join(self._output_folder, gender, f"{sequence_id}", "osso")
+    def get_skel_out_path(self, gender, sequence_id)-> str:
+        return os.path.join(self._output_folder, gender, f"{sequence_id}", "skel")
+    def get_results_out_path(self, gender, sequence_id)-> str:
+        return os.path.join(self._output_folder, gender, f"{sequence_id}", "results")
+    def get_log_path(self,)-> str:
+        return os.path.join(self._output_folder, 'log.txt')
+    def get_metric_file_path(self, type, gender, sequence_id, ext)-> str:
+        return os.path.join(self._results_out_path, f"metrics_{type}_{gender}_{sequence_id}.{ext}")
+    
+    
+    # class methods
+    @exception_handle
+    def run_skeleton_inference(self) -> None:
+        # Read SMPL and normal pointcloud
+        # TODO: change once you get the packaged data
+        data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "pc")
+        
+        #freevert_path = os.path.join(dataset_path, gender,sequence_id, "smpl", "img_0_freev.obj" )
+        freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "img_0_freev.ply" )
+        
+        #smpl_path = os.path.join(dataset_path, gender, sequence_id, "smpl", "img_0.obj" )
+        smpl_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.ply" )
+        
+        #smpl_data_path = os.path.join(dataset_path, gender, sequence_id, "smpl", "result_params_0.npz")
+        smpl_data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.pkl")
+
+        assert os.path.exists(data_path)
+        assert os.path.exists(freevert_path)
+        assert os.path.exists(smpl_path)
+        assert os.path.exists(smpl_data_path)
+
+        # Segmented bones pc
+        print()
+        print("# Loading ground truth pointclouds")
+        for bp in colour_bones.keys():
+            pc_path = os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply")
+            self._gt_pc_paths[bp] = pc_path
+            assert os.path.exists(pc_path)
+        
+        print("# All contour bones path exist")   
+        
+        #launch osso and skel
+        # TODO: missing a few things for skel integration
+        ret_osso = osso.run_osso_proc(smpl_mesh_path=smpl_path, output_folder=self._osso_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender)
+        ret_skel = skel.run_skel_proc(smpl_data_path=smpl_data_path, output_folder=self._skel_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender)
+
+        with open(self._log_path, "a") as log:
+                log.write(f"sid: {self._sequence_id}, osso: {ret_osso}, skel: {ret_skel}, output_path: {os.path.join(self._output_folder, self._gender, self._sequence_id)} \n")
+
+    def compute_metrics(self, type: str)-> None:
+        # Compare bone per bone
+        file_txt = open(os.path.join(self._results_out_path, f"metrics_{type}_{self._gender}_{self._sequence_id}.txt"), 'w')
+        file_csv = open(os.path.join(self._results_out_path, f"metrics_{type}_{self._gender}_{self._sequence_id}.csv"), 'w')
+        file_npz = os.path.join(self._results_out_path, f"metrics_{type}_{self._gender}_{self._sequence_id}.npz")
+        
+        # Either check or force
+        if(not os.path.exists(file_npz)):
+            if(type == 'distance'):
+                data_struct = self.compute_metrics_distance()
+            elif(type == 'bbx'):
+                data_struct = self.compute_metrics_bbx()
+            elif(type == 'rigid_optim'):
+                data_struct = None
+                print('Not yet implemented')
+            else:
+                print(f"{type} metric is not recognized!")
+                exit(1)
+        else:
+            print(f"Loading file from {file_npz}")
+            data_struct_npz = np.load(file_npz, allow_pickle=True)
+            data_struct = []
+            for arr in data_struct_npz.files:
+                data_struct.append(data_struct_npz[arr].item())
+
+        self.print_save_table(data_struct, file_txt, file_csv, file_npz)
+        
+    def dispatch_data_struct(self,):
+        return
+
+    def gather_data_struct(self,):
+        return
+            
+    def compute_metrics_batch(self, type: str, batch)-> None:
+        # Compare bone per bone
+        file_npz = [os.path.exists(self.get_metric_file_path(type='rigid_optim', gender=elem.gender, sequence_id=elem.id, ext='npz')) for elem in batch]
+        
+        # Either check or force
+        if(not all(file_npz)):
+            if(type == 'rigid_optim'):
+                data_struct = self.compute_metrics_rigid_optim(batch_job=batch)
+            else:
+                print(f"{type} metric is not recognized!")
+                exit(1)
+        else:
+            # For all
+            print(f"Loading file from {file_npz}")
+            data_struct_npz = np.load(file_npz, allow_pickle=True)
+            data_struct = []
+            for arr in data_struct_npz.files:
+                data_struct.append(data_struct_npz[arr].item())
+
+        self.print_save_table(data_struct, file_txt, file_csv, file_npz)
+
+    @staticmethod
+    def print_save_table(data_struct, file_txt, file_csv, file_npz):
+        # Print tabulate of data frame
+        from tabulate import tabulate
+        df = pd.DataFrame(data_struct)
+        sub_df = df.metrics_mm.apply(pd.Series)
+        sub_df = pd.concat({'metrics_mm': sub_df}, axis=1, names=[])
+        df = pd.concat({'': df}, axis=1, names=[])
+        df = pd.concat((df, sub_df), axis=1)
+        df = df.drop(('', 'metrics_mm'), axis=1)
+        table = tabulate(
+                df,
+                headers=df.columns,
+                floatfmt=".5f",
+                showindex=True,
+                tablefmt="psql",
+            )
+        print(table)
+        # Save files
+        file_txt.write(table)
+        df.to_csv(file_csv, sep='\t')
+        file_txt.close()
+        file_csv.close()
+        if(not os.path.exists(file_npz)):
+            # Save as npz
+            np.savez(file_npz, *data_struct)
+          
+    def compute_metrics_distance(self,)-> None:
+        data_struct = []
+        # Launsh comparison in point to mesh distances
+        for bone in colour_bones:
+            print(f"Computing distances for bone {bone}")
+            # Get osso and skel equivalents as mesh
+            skel_bone_path = [os.path.join(self._skel_out_path, f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
+            osso_bone_path = [os.path.join(self._osso_out_path, "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone] ]
+            # Combine the meshes that need be combining
+            combined_mesh_osso = merge_meshes_from_paths(osso_bone_path)
+            combined_mesh_skel = merge_meshes_from_paths(skel_bone_path)
+            combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]]) 
+            
+            # Launsh comparisons (in distance)
+            s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_osso, pcd=combined_pcd_gt, type='m2p', device=self._device)
+            s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
+            data_struct.append({
+                'bone': bone,
+                'model': "osso",
+                'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
+                })
+            s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_skel, pcd=combined_pcd_gt, type='m2p', device=self._device)
+            s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
+            data_struct.append({
+                'bone': bone,
+                'model': "skel",
+                'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
+                })
+        return  data_struct
+           
+    def compute_metrics_bbx(self,)-> None:
+        # Launsh comparison in BBx attribs
+        return   
+             
+    def compute_metrics_rigid_optim(self, batch_job=None)-> None:
+        # Launsh comparison in optimization (Rot, t)
+        data_struct = []
+        for bone in colour_bones:
+            combined_mesh_osso = []
+            combined_mesh_skel = []
+            print(f"Computing rotation and translations for bone {bone} for all ids {[job.id for job in batch_job]}")
+            for job in batch_job:
+                # Get osso and skel equivalents as mesh
+                skel_bone_path = [os.path.join(self.get_skel_out_path(job.gender, job.id), f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
+                osso_bone_path = [os.path.join(self.get_osso_out_path(job.gender, job.id), "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone] ]
+                
+                # Combine the meshes that need be combining
+                combined_mesh_osso.append( merge_meshes_from_paths(osso_bone_path))
+                combined_mesh_skel.append( merge_meshes_from_paths(skel_bone_path))
+            
+            # One pointlcoud per bone
+            combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]])
+            
+            # Launsh comparisons (in distance)
+            rot_dists, t_dists = compare_bone_mesh_to_pcd_rigid_optim(mesh_list=combined_mesh_osso, pcd_list=combined_pcd_gt, device=self._device)
+            
+            data_struct.append({
+                'bone': bone,
+                'model': "osso",
+                'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
+                })
+            rot_dists, t_dists = compare_bone_mesh_to_pcd_rigid_optim(mesh=combined_mesh_skel, pcd=combined_pcd_gt, type='m2p', device=self._device)
+            data_struct.append({
+                'bone': bone,
+                'model': "skel",
+                'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
+                })
+        return  data_struct
+        return
