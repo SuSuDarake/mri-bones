@@ -60,18 +60,10 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         if(not debug):
             with open(skel_inf._log_path, "a") as log:
                 log.write(datetime.now().strftime('SkeletonReg_%H_%M_%d_%m_%Y.log'))
-        try:
-            # Run inference
-            skel_inf.run_skeleton_inference()
-        except Exception:
-            import traceback
-            print("-------------------------------------")
-            print(f"Subject {sequence_id_} is skipped.")
-            print("CAUSE:")
-            print(traceback.format_exc())
-            print("CONTINUING :)")
+                
+        ret = skel_inf.run_skeleton_inference()
+        if(not ret):
             continue
-            print("-------------------------------------")
 
         
         if(just_fit_skel):
@@ -84,6 +76,9 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     for batch in process_batch:
         skel_inf.compute_metrics_batch(type='rigid_optim', batch=batch)
         print()
+        
+        
+    
     return None
 
 if __name__ == "__main__":

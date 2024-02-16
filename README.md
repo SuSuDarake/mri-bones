@@ -3,12 +3,43 @@
 ## Description
 MICCAI 2024
 
+
+
 ## Installation
+This code was tested on Ubuntu 22.4 using a python 3.8 pip environment, running on CUDA 11.8. 
+
+##### Installing and Setting up the models:
 ```
 git clone https://gitlab.inria.fr/varora/mri-bones.git
+pip install -r requirements. txt
 ```
+You should set up the SMPL(H) models in the data folder.Refer to [the data instrcutions](./deps/Readme.md).
+
+--> This should be it!
+
+##### Troubleshooting
+If the installation using the requirement file didn't work please refer [to the specific installation instructions](./deps/Readme.md). This project uses multiple dependancies (that should be intsalled using pip), but who knows!
+
 ## Usage
-...
+Run the skeleton fits for one subject:
+```bash
+python scripts/launch_osso_skel_smpl.py -p path/to/data -sid sid -g gender -o path/to/folder --just_fit_skel
+```
+
+Run the skeleton fits for the entire dataset:
+
+```bash
+python scripts/launch_osso_skel_smpl.py -p path/to/data -sid all -g None -o path/to/folder --just_fit_skel
+```
+
+Run the metrics evaluation:
+
+```bash
+python scripts/launch_osso_skel_smpl.py -p path/to/data -sid sid -g gender -o path/to/folder
+```
+
+Run the bone optimization:
+TODO
 
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset
@@ -18,8 +49,3 @@ git clone https://gitlab.inria.fr/varora/mri-bones.git
 Apache 2.0
 
 
-
-
-
-pip3 install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-PYTORCH3D_NO_NINJA=1 pip install "git+https://github.com/facebookresearch/pytorch3d.git"
