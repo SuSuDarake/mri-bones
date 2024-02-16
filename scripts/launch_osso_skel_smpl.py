@@ -28,29 +28,34 @@ from mri_bones.utils.misc import chunks, _job
 
 def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, just_fit_skel, batch_size, start_from, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
+    
+    #-------------------------------------------------------------------------------------------
+    # Split you data into chunks
     full_list = []
     process_batch = []
     if(args.sequence_id == "all"):
         # Parse entire datase
-        for gender in ['female', 'male']:
+        for gender in ['female']:#, 'male']:
             list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
-            full_list.extend([ _job(id=id, gender=gender) for id in list_of_sids])
+            full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     else:
-        full_list = [_job(id=sequence_id, gender=gender),]
+        full_list = [_job(sequence_id=sequence_id, gender=gender),]
         process_batch = list(chunks(full_list, batch_size)) 
         batch_size=1
     
-    # If start from is added crop the list
-    list_of_all_ids = [item.id for item in full_list]
+    # If start_from is added crop the list
+    list_of_all_ids = [item.sequence_id for item in full_list]
     if(start_from is not None):
-        assert start_from in list_of_all_ids, f"The id {start_from} you specified as start from does not correspond to an actual id in the data"
+        assert start_from in list_of_all_ids, f"The sequence_id {start_from} you specified as start from does not correspond to an actual sequence_id in the data"
         start_id = list_of_all_ids.index(start_from)
     else:
         start_id = 0
-        
+    
+    #-------------------------------------------------------------------------------------------
+    # Run the first sequential job: skeleton inference from surface registrations   
     for job in full_list[start_id:]:
-        sequence_id_, gender_ = job.id, job.gender
+        sequence_id_, gender_ = job.sequence_id, job.gender
         print()
         print(f"Processing {sequence_id_} from gender: {gender_} out of path {args.dataset_path}")
         print()
@@ -68,13 +73,17 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         
         if(just_fit_skel):
             continue
-        
+        #-------------------------------------------------------------------------------------------
         # Run metrics
         skel_inf.compute_metrics(type='distance')
+        skel_inf.compute_metrics(type='rigid_optim')
     
+    #-------------------------------------------------------------------------------------------
+    # The last skeInf object is used only through static methods
     # Batch optimization
     for batch in process_batch:
-        skel_inf.compute_metrics_batch(type='rigid_optim', batch=batch)
+        skel_fit = None
+        
         print()
         
         
@@ -98,10 +107,10 @@ if __name__ == "__main__":
                         help="Optional description to add to the output file.")
     parser.add_argument('-g', '--gender', help='Gender of the subject to infer', required=True, choices=['female', 'male','None'], )
     parser.add_argument("--threads", "-t", type=int, default=1, required=False)
-    parser.add_argument("--batch_size", "-bs", type=int, default=5, required=False)
+    parser.add_argument("--batch_size", "-bs", type=int, default=2, required=False)
     parser.add_argument("--debug", action="store_true", required=False)
     parser.add_argument("--just_fit_skel", action="store_true", required=False, help="Stop at skeletohn fitting step")
-    parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this id to avoid needless recomputing of metrics and such")
+    parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this sequence_id to avoid needless recomputing of metrics and such")
     
     args = parser.parse_args()
     

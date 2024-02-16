@@ -53,7 +53,7 @@ def chunks(lst, n):
         
 @dataclass
 class _job:
-    id: str
+    sequence_id: str
     gender: str
     
     

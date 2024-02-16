@@ -142,7 +142,7 @@ def compare_bone_mesh_to_pcd_rigid_optim(mesh_list, pcd_list, device='cpu', dtyp
     verts_batch =  torch.cat([mesh.vertices.unsqueeze(0).to(device).to(dtype) for mesh in mesh_list], dim=0)
     faces_batch = torch.cat([mesh.faces.unsqueeze(0).to(device).to(dtype) for mesh in mesh_list], dim=0)
     # Run optim from external function
-    return
+    return None
 
 
 
@@ -192,17 +192,35 @@ def get_submesh(verts, faces, verts_retained=None, faces_retained=None, min_vert
 
     return (new_verts, new_faces, bool_faces, vertex_ids)
 
+#===========================================================================================
+# Open meshes from paths and generate batches of data
+# For nomenclatures' sake
+def open_mesh_from_path(mesh_path):
+    mesh = trimesh.load(mesh_path)
+    return rudim_mesh(vertices=mesh.vertices.view(np.ndarray), faces=mesh.faces.view(np.ndarray)).to_torch()
+
+def open_pcd_from_path(mesh_path):
+    mesh = trimesh.load(mesh_path)
+    return rudim_pointcloud(points=mesh.vertices.view(np.ndarray),).to_torch()
+
+def open_mesh_from_path_batch(mesh_paths):
+    meshes = [trimesh.load(mesh_path) for mesh_path in mesh_paths]
+    return [rudim_mesh(vertices=mesh.vertices.view(np.ndarray), faces=mesh.faces.view(np.ndarray)).to_torch() for mesh in meshes]
+
+def open_pcd_from_path_batch(mesh_paths):
+    meshes = [trimesh.load(mesh_path) for mesh_path in mesh_paths]
+    return [rudim_pointcloud(points=mesh.vertices.view(np.ndarray)).to_torch() for mesh in meshes]
 
 def merge_meshes_from_paths(list_of_mesh_paths):
     combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_mesh_paths])
     return rudim_mesh(vertices=combined.vertices.view(np.ndarray), faces=combined.faces.view(np.ndarray)).to_torch()
 
-def merge_meshes(list_of_mesh_paths):
-    return trimesh.util.concatenate(list_of_mesh_paths)
-
 def merge_pointclouds_from_paths(list_of_pcd_paths):
     combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_pcd_paths])
     return rudim_pointcloud(points=combined.vertices.view(np.ndarray), ).to_torch()
+
+def merge_meshes(list_of_mesh_paths):
+    return trimesh.util.concatenate(list_of_mesh_paths)
 
 #===========================================================================================
 # O3d legacy comparison

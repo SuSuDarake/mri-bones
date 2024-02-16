@@ -21,7 +21,7 @@ from psbody.mesh import Mesh
 import trimesh 
 
 from mri_bones.utils.misc import modules_aesthetic_wrapper
-from mri_bones.utils.bones import skel_color_arr_np
+from mri_bones.utils.bones import skel_color_arr_np, skel_joints_name
 from mri_bones.utils.process_geom import get_submesh
 
 # external deps
@@ -100,12 +100,11 @@ def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, ge
         print(f'Loading skel Sequence from {os.path.join(output_folder, "ske_seql.pkl")}')
         skel_seq = pickle.load(open(os.path.join(output_folder, "skel_seq.pkl"), 'rb'))
         
-    # Change working dir for skel
     skel_fit = run_skel_seq_fit(skel_layer=skel_layer, skel_seq=skel_seq, output_folder=output_folder, description=description, threads=threads, debug=debug, gender=gender, force=force, device=device)
     # Color meshes with bone colors
     vertex_to_part = torch.argmax(skel_layer.skel_weights_rigid, dim=1).detach().cpu().numpy()
     color = skel_color_arr_np[vertex_to_part]
-    # TODO: Save color mask for once ??
+    # TODO: Save mask for once ??
     
     if(debug):
         print()
@@ -117,11 +116,21 @@ def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, ge
     skel_mesh.write_ply(os.path.join(output_folder, f'skel_inf.ply'))
     skin_mesh.write_ply(os.path.join(output_folder, f'skin_inf.ply'))
     
+    """
+    faces_idx = np.ones(skel_mesh.f.shape[0])
+    for idx_, bone in enumerate(skel_joints_name):
+        idx = np.where(vertex_to_part==idx_)[0]
+        new_verts, new_faces, bool_faces, vertex_ids = get_submesh(skel_mesh.v, skel_mesh.f, verts_retained=idx)
+        faces_idx[np.where(bool_faces)] = idx_
+    np.save('./data/skel_faces_to_part.npy', faces_idx) 
+    """
+    
     # Generate meshes from indexes
     for bone, idx in zip(['pelvis', "femur_r", "femur_l", "tibia_r", "tibia_l", "humerus_l", "humerus_r", "radius_r", "radius_l", "ulna_r", "ulna_l"], 
                       [0,1,6,2,7,15,20,17,22,16,21]):
         idx = np.where(vertex_to_part==idx)[0]
         new_verts, new_faces, bool_faces, vertex_ids = get_submesh(skel_mesh.v, skel_mesh.f, verts_retained=idx)
+        faces_idx[np.where(vertex_to_part==idx)[0]] = idx
         submesh = trimesh.Trimesh(vertices=new_verts, faces=new_faces, process=False, maintain_order=True)
         submesh.export(os.path.join(output_folder, f'{bone}.ply'))
         print(f"Saved per part mesh for {bone} in {os.path.join(output_folder, f'{bone}.ply')}")

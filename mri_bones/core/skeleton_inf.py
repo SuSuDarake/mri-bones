@@ -12,10 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import argparse
-import math
 import os
-import pickle
 import torch
 from pathlib import Path
 import numpy as np
@@ -73,7 +70,8 @@ class skeletonInference(object):
     @exception_handle
     def run_skeleton_inference(self) -> None:
         # Read SMPL and normal pointcloud
-        # TODO: change once you get the packaged data
+        # TODO: change once you get the packaged data Machann and MPI have different names !!!
+        
         data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "pc")
         
         #freevert_path = os.path.join(dataset_path, gender,sequence_id, "smpl", "img_0_freev.obj" )
@@ -101,7 +99,6 @@ class skeletonInference(object):
         print("# All contour bones path exist")   
         
         #launch osso and skel
-        # TODO: missing a few things for skel integration
         ret_osso = osso.run_osso_proc(smpl_mesh_path=smpl_path, output_folder=self._osso_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender)
         ret_skel = skel.run_skel_proc(smpl_data_path=smpl_data_path, output_folder=self._skel_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender)
 
@@ -143,7 +140,7 @@ class skeletonInference(object):
             
     def compute_metrics_batch(self, type: str, batch)-> None:
         # Compare bone per bone
-        file_npz = [os.path.exists(self.get_metric_file_path(type='rigid_optim', gender=elem.gender, sequence_id=elem.id, ext='npz')) for elem in batch]
+        file_npz = [os.path.exists(self.get_metric_file_path(type='rigid_optim', gender=elem.gender, sequence_id=elem.sequence_id, ext='npz')) for elem in batch]
         
         # Either check or force
         if(not all(file_npz)):
@@ -229,11 +226,11 @@ class skeletonInference(object):
         for bone in colour_bones:
             combined_mesh_osso = []
             combined_mesh_skel = []
-            print(f"Computing rotation and translations for bone {bone} for all ids {[job.id for job in batch_job]}")
+            print(f"Computing rotation and translations for bone {bone} for all ids {[job.sequence_id for job in batch_job]}")
             for job in batch_job:
                 # Get osso and skel equivalents as mesh
-                skel_bone_path = [os.path.join(self.get_skel_out_path(job.gender, job.id), f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
-                osso_bone_path = [os.path.join(self.get_osso_out_path(job.gender, job.id), "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone] ]
+                skel_bone_path = [os.path.join(self.get_skel_out_path(job.gender, job.sequence_id), f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
+                osso_bone_path = [os.path.join(self.get_osso_out_path(job.gender, job.sequence_id), "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone] ]
                 
                 # Combine the meshes that need be combining
                 combined_mesh_osso.append( merge_meshes_from_paths(osso_bone_path))
