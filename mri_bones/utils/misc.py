@@ -14,7 +14,7 @@
 from dataclasses import dataclass
 
 def modules_aesthetic_wrapper(func):
-    # Crete terminal blocks for better output
+    # Create terminal blocks for better output
     def wrap(*args, **kwargs):
         print()
         print(f"Executing {func.__name__} bloc")
@@ -22,6 +22,26 @@ def modules_aesthetic_wrapper(func):
         ret = func(*args, **kwargs)
         print("##################################################################")
         print()
+        # return args
+        return ret
+    return wrap
+
+def exception_handle(func):
+    # Report stack traces
+    def wrap(self,*args, **kwargs):
+        try:
+            # Run inference
+            ret = func(self, *args, **kwargs)
+        except Exception:
+            import traceback
+            print("-------------------------------------")
+            print(f"Subject {self._sequence_id_} is skipped.")
+            print("CAUSE:")
+            print(traceback.format_exc())
+            print("CONTINUING :)")
+            ret = False
+            print("-------------------------------------")
+            
         # return args
         return ret
     return wrap

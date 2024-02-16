@@ -26,7 +26,7 @@ from mri_bones.core.skeleton_inf import skeletonInference
 from mri_bones.utils.misc import chunks, _job
 
 
-def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, just_fit_skel, batch_size, device='cpu'):
+def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, just_fit_skel, batch_size, start_from, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     full_list = []
     process_batch = []
@@ -41,7 +41,15 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         process_batch = list(chunks(full_list, batch_size)) 
         batch_size=1
     
-    for job in full_list:
+    # If start from is added crop the list
+    list_of_all_ids = [item.id for item in full_list]
+    if(start_from is not None):
+        assert start_from in list_of_all_ids, f"The id {start_from} you specified as start from does not correspond to an actual id in the data"
+        start_id = list_of_all_ids.index(start_from)
+    else:
+        start_id = 0
+        
+    for job in full_list[start_id:]:
         sequence_id_, gender_ = job.id, job.gender
         print()
         print(f"Processing {sequence_id_} from gender: {gender_} out of path {args.dataset_path}")
@@ -52,12 +60,23 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         if(not debug):
             with open(skel_inf._log_path, "a") as log:
                 log.write(datetime.now().strftime('SkeletonReg_%H_%M_%d_%m_%Y.log'))
-        
-        # Run inference
-        skel_inf.run_skeleton_inference()
+        try:
+            # Run inference
+            skel_inf.run_skeleton_inference()
+        except Exception:
+            import traceback
+            print("-------------------------------------")
+            print(f"Subject {sequence_id_} is skipped.")
+            print("CAUSE:")
+            print(traceback.format_exc())
+            print("CONTINUING :)")
+            continue
+            print("-------------------------------------")
+
         
         if(just_fit_skel):
-            return None
+            continue
+        
         # Run metrics
         skel_inf.compute_metrics(type='distance')
     
@@ -87,6 +106,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch_size", "-bs", type=int, default=5, required=False)
     parser.add_argument("--debug", action="store_true", required=False)
     parser.add_argument("--just_fit_skel", action="store_true", required=False, help="Stop at skeletohn fitting step")
+    parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this id to avoid needless recomputing of metrics and such")
     
     args = parser.parse_args()
     
