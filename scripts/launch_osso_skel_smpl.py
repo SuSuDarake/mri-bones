@@ -23,6 +23,7 @@ from datetime import datetime
 import torch
 
 from mri_bones.core.skeleton_inf import skeletonInference
+from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job
 
 
@@ -77,16 +78,6 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         # Run metrics
         skel_inf.compute_metrics(type='distance')
         skel_inf.compute_metrics(type='rigid_optim')
-    
-    #-------------------------------------------------------------------------------------------
-    # The last skeInf object is used only through static methods
-    # Batch optimization
-    for batch in process_batch:
-        skel_fit = None
-        
-        print()
-        
-        
     
     return None
 

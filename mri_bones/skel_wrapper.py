@@ -130,7 +130,6 @@ def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, ge
                       [0,1,6,2,7,15,20,17,22,16,21]):
         idx = np.where(vertex_to_part==idx)[0]
         new_verts, new_faces, bool_faces, vertex_ids = get_submesh(skel_mesh.v, skel_mesh.f, verts_retained=idx)
-        faces_idx[np.where(vertex_to_part==idx)[0]] = idx
         submesh = trimesh.Trimesh(vertices=new_verts, faces=new_faces, process=False, maintain_order=True)
         submesh.export(os.path.join(output_folder, f'{bone}.ply'))
         print(f"Saved per part mesh for {bone} in {os.path.join(output_folder, f'{bone}.ply')}")

@@ -31,14 +31,13 @@ GT_BONES = colour_bones.keys()
 
 
 class skeletonFitting(object):
-    def __init__(self, dataset_path, batch: List[_job], output_folder, description, threads, debug, gender, device='cpu', visualize: bool=False) -> None:
+    def __init__(self, dataset_path, batch: List[_job], output_folder, description, threads, debug, device='cpu', visualize: bool=False) -> None:
         self._dataset_path =  dataset_path
         self._batch =  batch
         self._output_folder =  output_folder
         self._description = description
         self._threads = threads
         self._debug = debug
-        self._gender = gender
         self._device = device
         self._batch_size= len(batch)
         self._gt_pc_paths = {}
@@ -59,17 +58,20 @@ class skeletonFitting(object):
         # Prepare data
         # Get init skel parameters for batch (full skeleton)
         # Optimization params
-        gt_bones_batch_list = [self.get_gt_bone_batch(bone) for bone in GT_BONES]
+        #gt_bones_batch_list = [self.get_gt_bone_batch(bone) for bone in GT_BONES]
         
-        # prepare optimzeable skel params/ joint distances
-        
+        # prepare optimzable skel params/ joint distances
+        skel_sequences = [np.load(os.path.join(self.get_skel_out_path(i)), "skel_seq.pkl") for i in range(self._batch_size)]
+        poses_init = np.cat([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences])
+        betas_init = np.cat([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences])
+        trans_init = np.cat([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences])
         
         # define optim function with closure
         return
         
     
     def check_paths(self,):
-        return all([os.path.exists(os.path.join(self.dataset_path, job.gender, job.sequence_id)) for job in self._batch])
+        return all([os.path.exists(os.path.join(self._dataset_path, job.gender, job.sequence_id)) for job in self._batch])
     def make_dirs(self,):
         for i,job in enumerate(self._batch):
             os.makedirs(self._output_folder, exist_ok=True)
@@ -81,12 +83,16 @@ class skeletonFitting(object):
     # properties for batch interfacing
     def get_osso_out_path(self, batch_idx)-> str:
         return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", "osso")
+    
     def get_skel_out_path(self, batch_idx)-> str:
         return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", "skel")
+    
     def get_results_out_path(self, batch_idx)-> str:
         return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", "results")
+    
     def get_log_path(self,)-> str:
         return os.path.join(self._output_folder, 'log.txt')
+    
     def get_metric_file_path(self, type, batch_idx, ext)-> str:
         return os.path.join(self._results_out_path, f"metrics_{type}_{self._batch[batch_idx].gender}_{self._batch[batch_idx].sequence_id}.{ext}")
     
