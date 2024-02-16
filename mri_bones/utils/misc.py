@@ -11,6 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from dataclasses import dataclass
 
 def modules_aesthetic_wrapper(func):
     # Crete terminal blocks for better output
@@ -24,3 +25,15 @@ def modules_aesthetic_wrapper(func):
         # return args
         return ret
     return wrap
+
+def chunks(lst, n):
+    """Yield successive n-sized chunks from lst."""
+    for i in range(0, len(lst), n):
+        yield lst[i:i + n]
+        
+@dataclass
+class _job:
+    id: str
+    gender: str
+    
+    

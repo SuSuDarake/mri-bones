@@ -26,7 +26,7 @@ from mri_bones.geometry.objectives import py3d_point_mesh_face_distance
 
 
 #===========================================================================================
-# Rudimentary mesh and pointcloud structs, mappable to torch and trimesh
+# Rudimentary mesh and pointcloud structs, mappable to torch and trimesh and open3d
 ### <!!!!!!!> warning: due to the fact that this project uses chumpy (which is incompatible with the newest versions of numpy), I cannot use typing 
 ### for attribute conversions. Which means that this class in this project  is mono typed (either torch.tensor, or None). Do not add any other attribute 
 ### other than torch tensors otherwise this breaks!
@@ -136,6 +136,13 @@ def compare_bone_mesh_to_pcd(mesh, pcd, type="p2m", device='cpu', dtype=torch.fl
     s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd_rudim(
         vertices=mesh.vertices.to(dtype), faces=mesh.faces, points=pcd.points, type=type, device=device, dtype=dtype)
     return s2m_distance.cpu(), m2s_distance.cpu() if m2s_distance is not None else None, s2m_inds.cpu(), m2s_inds.cpu() if m2s_inds is not None else None
+
+def compare_bone_mesh_to_pcd_rigid_optim(mesh_list, pcd_list, device='cpu', dtype=torch.float32):
+    # Generate batch of meshes
+    verts_batch =  torch.cat([mesh.vertices.unsqueeze(0).to(device).to(dtype) for mesh in mesh_list], dim=0)
+    faces_batch = torch.cat([mesh.faces.unsqueeze(0).to(device).to(dtype) for mesh in mesh_list], dim=0)
+    # Run optim from external function
+    return
 
 
 
