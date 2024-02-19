@@ -23,7 +23,6 @@ from datetime import datetime
 import torch
 
 from mri_bones.core.skeleton_inf import skeletonInference
-from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job
 
 
@@ -36,7 +35,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     process_batch = []
     if(args.sequence_id == "all"):
         # Parse entire datase
-        for gender in ['female']:#, 'male']:
+        for gender in ['female', 'male']:
             list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
             full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
@@ -76,8 +75,10 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
             continue
         #-------------------------------------------------------------------------------------------
         # Run metrics
+        print()
+        print("Computing Metrics")
         skel_inf.compute_metrics(type='distance')
-        skel_inf.compute_metrics(type='rigid_optim')
+        #skel_inf.compute_metrics(type='rigid_optim')
     
     return None
 

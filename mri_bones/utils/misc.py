@@ -35,7 +35,7 @@ def exception_handle(func):
         except Exception:
             import traceback
             print("-------------------------------------")
-            print(f"Subject {self._sequence_id} is skipped.")
+            print(f"Subject is skipped.")
             print("CAUSE:")
             print(traceback.format_exc())
             print("CONTINUING :)")

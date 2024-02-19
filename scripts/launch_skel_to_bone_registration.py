@@ -27,7 +27,7 @@ from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job
 
 
-def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, just_fit_skel, batch_size, start_from, device='cpu'):
+def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, batch_size, start_from, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
@@ -57,7 +57,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     # The last skeInf object is used only through static methods
     # Batch optimization
     for batch in process_batch:
-        skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, gender_, just_fit_skel, device,)
+        skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, device,)
         skel_fit.fit_skel_bones()
         print()
         
