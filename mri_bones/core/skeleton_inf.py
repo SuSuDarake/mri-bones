@@ -224,6 +224,10 @@ class skeletonInference(object):
     def compute_metrics_bbx(self,)-> None:
         # Launsh comparison in BBx attribs
         return   
+    
+    def compute_metrics_DICE(self,)-> None:
+        # Launsh comparison in BBx attribs
+        return 
              
     def compute_metrics_rigid_optim(self, batch_job=None)-> None:
         # Launsh comparison in optimization (Rot, t)
