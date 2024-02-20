@@ -2,11 +2,11 @@ import numpy as np
 
 # GT bone table
 colour_bones = {
-    "Pelvis":  [171, 57, 16],
-    "Femur":  [225, 167, 48],
-    "Tibia-Fibula":  [40, 121, 192],
-    "Humerus":  [69, 206, 162],
-    "Radius-Ulna": [196, 206, 200],
+    "Pelvis":  [171, 57, 16, 125],
+    "Femur":  [225, 167, 48, 125],
+    "Tibia-Fibula":  [40, 121, 192, 125],
+    "Humerus":  [69, 206, 162, 125],
+    "Radius-Ulna": [196, 206, 200, 125],
 }
 
 # skel bones
