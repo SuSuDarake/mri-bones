@@ -27,7 +27,7 @@ from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job
 
 
-def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, batch_size, start_from, device='cpu'):
+def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, batch_size, start_from, watch_job, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
@@ -57,7 +57,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     # The last skeInf object is used only through static methods
     # Batch optimization
     for batch in process_batch:
-        skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, device,)
+        skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=True)
         skel_fit.fit_skel_bones()
         print()
         
@@ -85,6 +85,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch_size", "-bs", type=int, default=2, required=False)
     parser.add_argument("--debug", action="store_true", required=False)
     parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this sequence_id to avoid needless recomputing of metrics and such")
+    parser.add_argument("--watch_job", "-wj", type=int, default=0, required=False, help="Visualize this job in the batch")
     
     args = parser.parse_args()
     

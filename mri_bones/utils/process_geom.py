@@ -58,19 +58,19 @@ class geom_struct_:
         data = [(t.name, getattr(self, t.name)) for t in fields(self)]
         return iter(data)
     
-    def to_device(self, device='cpu'):
+    def to_device(self, device='cpu', dtype=torch.float32):
         cls_fields: Tuple[Field, ...] = fields(self.__class__)
         for field in cls_fields:
             # This check is to avoid fields annotated with other types than torch.tensor
             if isinstance(getattr(self, field.name), type(torch.tensor)):
-                setattr(self, field.name, getattr(self, field.name).to(device))
+                setattr(self, field.name, getattr(self, field.name).to(device).to(dtype))
                 
-    def to_torch(self, device='cpu'):
+    def to_torch(self, device='cpu', dtype=torch.float32):
         cls_fields: Tuple[Field, ...] = fields(self.__class__)
         for field in cls_fields:
             # This check is to avoid fields annotated with other types than mappable to torch.tensor
             if type(getattr(self, field.name)) is np.ndarray:
-                setattr(self, field.name, torch.tensor(getattr(self, field.name), device=device))
+                setattr(self, field.name, torch.tensor(getattr(self, field.name), device=device, dtype=dtype))
         return self
            
     def to_cpu(self,):
@@ -106,7 +106,7 @@ class rudim_pointcloud(geom_struct_):
     points_colours: Optional[torch.Tensor] = None
     
     def to_py3d(self, device='cpu', **kwargs):
-        return Pointclouds(points=self.points, normals=self.normals, features=self.points_colours, **kwargs).to(device)
+        return Pointclouds(points=self.points, features=self.points_colours, **kwargs).to(device)
     
     def to_trimesh(self, **kwargs):
         return trimesh.points.PointCloud(self.points, colors=self.points_colours, **kwargs)

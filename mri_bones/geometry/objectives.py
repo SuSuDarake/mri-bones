@@ -253,3 +253,32 @@ def chamfer_distance(
     # cham_normals = cham_norm_x + cham_norm_y if return_normals else None
 
     return cham_x, cham_y, cham_norm_x, cham_norm_y
+
+# German macclure functions
+# GMoF from PROX
+class GMoF(nn.Module):
+    def __init__(self, rho=1):
+        super(GMoF, self).__init__()
+        self.rho = rho
+
+    def extra_repr(self):
+        return 'rho = {}'.format(self.rho)
+
+    def forward(self, residual):
+        squared_res = residual ** 2
+        dist = torch.div(squared_res, squared_res + self.rho ** 2)
+        return self.rho ** 2 * dist
+
+class GMoF_unscaled(nn.Module):
+    def __init__(self, rho=1):
+        super(GMoF_unscaled, self).__init__()
+        self.rho = rho
+
+    def extra_repr(self):
+        return 'rho = {}'.format(self.rho)
+
+    def forward(self, residual):
+        squared_res = residual ** 2
+        dist = torch.div(squared_res, squared_res + self.rho ** 2)
+        return dist
+
