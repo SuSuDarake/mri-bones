@@ -182,15 +182,25 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
     return None
 
 
+
 def segment_skel_mesh(output, skel_model, bone, device):
     assert bone in GT_BONES
     # Detrministic helps ? get_submesh
     mask_v = torch.tensor(VERT_TO_PART_SKEL, device=device, dtype=torch.uint8)
     mask_f = torch.tensor(FACE_TO_PART_SKEL, device=device, dtype=torch.uint8)
-    with torch.no_grad():
-        for skel_bone_name in bone_to_bone_correspondances['skel'][bone]:
-            mask_v = torch.where(mask_v == skel_joints_name.index(skel_bone_name), 1, 0)
-            mask_f = torch.where(mask_f == skel_joints_name.index(skel_bone_name), 1, 0)
+    
+    mask_v_ = torch.zeros_like(mask_v, device=device, dtype=torch.bool)
+    mask_f_ = torch.zeros_like(mask_f, device=device, dtype=torch.bool)
+    
+    for skel_bone_name in bone_to_bone_correspondances['skel'][bone]:
+        mask_v_tmp = (mask_v == skel_joints_name.index(skel_bone_name)).nonzero(as_tuple=True)[0]
+        mask_v_[mask_v_tmp] = True
+        mask_f_tmp = (mask_f == skel_joints_name.index(skel_bone_name)).nonzero(as_tuple=True)[0]
+        mask_f_[mask_f_tmp] = True
+    
+    mask_v_ = (mask_v_ == True).nonzero(as_tuple=True)[0]
+    mask_f_ = (mask_f_ == True).nonzero(as_tuple=True)[0]
+    print()
     # Segment bone vertices and faces
-    return Meshes(verts=torch.index_select(output.skel_verts, 1, mask_v),
-                  faces=torch.index_select(skel_model.skel_f, 0, mask_f).unsqueeze(0).expand(output.skel_verts.shape[0],-1,3))
+    return Meshes(verts=output.skel_verts[:, mask_v_],
+                  faces=skel_model.skel_f[mask_f_].unsqueeze(0).expand(output.skel_verts.shape[0],-1,3))
