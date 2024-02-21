@@ -14,12 +14,12 @@
 
 from mri_bones.core.meshviewer import MeshViewer
 from mri_bones.utils.bones import colour_bones,bone_to_bone_correspondances,skel_joints_name
-from mri_bones.core.fitting_stages import get_fittiing_stages
+from mri_bones.core.fitting_stages import get_fitting_stages, param_pack
 from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance
 from mri_bones.utils.process_geom import get_submesh
 from mri_bones.utils.misc import profile_each_line
 
-from dataclasses import dataclass
+
 import warnings
 import torch
 import numpy as np
@@ -33,8 +33,6 @@ SKEL_opt_bpts = np.array([0,1,6,2,7,15,20,17,22,16,21])
 binary_transparency = np.array([[0.58,0.58,0.58,0.20], [0.58,0.58,0.58,0.80]])
 SKEL_COLOR = binary_transparency[np.array([v in SKEL_opt_bpts for v in VERT_TO_PART_SKEL]).astype(int)].flatten()
 
-def get_optimizer():
-    return
 
 @torch.no_grad
 def precompute_skel_bone_masks(device):
@@ -53,44 +51,26 @@ def precompute_skel_bone_masks(device):
     return skel_bone_masks
         
 SKEL_BONE_SEG = precompute_skel_bone_masks('cuda')
-
-
-#==========================================================================
-@dataclass
-class optim_output:
-    dJ: torch.tensor = None
-    poses: torch.tensor = None
-    betas: torch.tensor = None
-    trans: torch.tensor = None
-    per_bone_scale: torch.tensor = None
-    
-@dataclass
-class param_pack:
-    dJ: torch.tensor = None
-    poses: torch.tensor = None
-    betas: torch.tensor = None
-    trans: torch.tensor = None
-    per_bone_scale: torch.tensor = None
+        
 
 #==========================================================================     
 # TODO: Create something more generic (in the amalthea spirit but more modular), need may arise for mesh to mesh reg ?
 
 #@profile_each_line
-def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device,debug):
-    
+def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device,debug):
     print("Preparing Optim")
-    stages = get_fittiing_stages(params, debug)['optim_JointsDisplacement']
+    stages = get_fitting_stages(**skel_opt, debug=debug)[optim_type]
     print("===============================================================================================")
     # Instantiate meshviewer and add elements from pointclouds
-    batch_size = skel_init['poses_init'].shape[0]
+    batch_size = skel_opt.poses.shape[0]
     # Forward skel with joints locations
     with torch.no_grad():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            output = skel_layer.forward(poses=skel_init['poses_init'], 
-                                        betas=skel_init['betas_init'], 
-                                        trans=skel_init['trans_init'], 
-                                        dJ=params[0],
+            output = skel_layer.forward(poses=skel_opt.poses, 
+                                        betas=skel_opt.betas, 
+                                        trans=skel_opt.trans, 
+                                        dJ=skel_opt.dJ,
                                         poses_type='skel', 
                                         skelmesh=True)
     # Instantiate meshViewer
@@ -109,7 +89,7 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
     batch_pointcloud = None 
     
     # Define optimizer
-    optimizer = torch.optim.LBFGS(params, **stages['lbfgs'])
+    optimizer = torch.optim.LBFGS(stages['opt'], **stages['lbfgs'])
     
     # Global counter (inside closure for lbgs, do not seem to be able to select it internally to optmizer)
     cntr = 0
@@ -128,15 +108,15 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
         
         # TODO: generic way to pass params to optimizer
         # Params
-        dJ=params[0]
         weights = stages['weights']
-        # Forward skel with joints locations adn other parameters
+        
+        # Forward skel with joints locations and other parameters
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            output = skel_layer.forward(poses=skel_init['poses_init'], 
-                                        betas=skel_init['betas_init'], 
-                                        trans=skel_init['trans_init'], 
-                                        dJ=dJ,
+            output = skel_layer.forward(poses=skel_opt.poses, 
+                                        betas=skel_opt.betas, 
+                                        trans=skel_opt.trans, 
+                                        dJ=skel_opt.dJ,
                                         poses_type='skel', 
                                         skelmesh=True)
         #==================================================================================
@@ -224,8 +204,8 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
         
         # Debug gradients
         if(debug):
-            print(f"DEBUG: dJ grad norm: {torch.norm(dJ.grad[watch_job], dim=1).flatten()}")
-            print(f"DEBUG: dJ norm: {torch.norm(dJ[watch_job], dim=1).flatten()}")
+            print(f"DEBUG: dJ grad norm: {torch.norm(skel_opt.dJ.grad[watch_job], dim=1).flatten()}")
+            print(f"DEBUG: dJ norm: {torch.norm(skel_opt.dJ[watch_job], dim=1).flatten()}")
         
         
         if(visualize):
@@ -240,17 +220,18 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
         return loss
     
     #==================================================================================
+    results_list = []
     from tqdm import trange
     pbar = trange(stages['num_steps'], leave=False)
     for i in pbar:
         print(f"Iteration {i}")
         print("===============================================================================================")
         loss = optimizer.step(closure).item()
-    
+        results_list.append(skel_opt)
     if visualize:
         mv.close_viewer()
         
-    return None
+    return results_list
 
 
 def segment_skel_output(output, skel_model, bone, device):
@@ -269,3 +250,6 @@ def segment_skel_mesh(output, skel_model, bone, device):
     return skel_mesh.submeshes(
         face_indices=SKEL_BONE_SEG[bone]['mask_f'].unsqueeze(0).expand(
             output.skel_verts.shape[0],SKEL_BONE_SEG[bone]['mask_f'].shape[0]).to(device))
+
+def get_optimizer():
+    return

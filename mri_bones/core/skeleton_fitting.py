@@ -26,7 +26,8 @@ from pytorch3d.structures import Meshes, Pointclouds
 from mri_bones.utils.process_geom import open_pcd_from_path_batch, merge_pointclouds_from_paths, rudim_pointcloud
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, skel_joints_name
 from mri_bones.utils.misc import exception_handle, _job
-from mri_bones.core.optim import optim_JointsDisplacement
+from mri_bones.core.optim import optim_func
+from mri_bones.core.fitting_stages import param_pack, get_fitting_stages
 
 from deps.SKEL.skel.skel_model import SKEL, ModelOutput
 
@@ -73,42 +74,43 @@ class skeletonFitting(object):
         return
     
     #@exception_handle 
-    def fit_skel_bones(self, type: str='JointsDisplacement'):
-        to_params = lambda x: torch.from_numpy(x).float().to(self._device).to(self._dtype).requires_grad_(True)
+    def fit_skel_bones(self, optim_type: str):
         # Prepare data
         
-        # prepare optimzable skel params/ joint distances
+        # prepare non-optimzable/init skel params/ joint distances
         skel_sequences = [np.load(os.path.join(self.get_skel_out_path(i), "skel_seq.pkl"), allow_pickle=True) for i in range(self._batch_size)]
-        skel_init = {
-            'poses_init': torch.tensor(np.concatenate([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
-            'betas_init': torch.tensor(np.concatenate([skel_sequence['betas'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
-            'trans_init': torch.tensor(np.concatenate([skel_sequence['trans'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
-        }
+        skel_opt = param_pack(
+            poses= torch.tensor(np.concatenate([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
+            betas= torch.tensor(np.concatenate([skel_sequence['betas'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
+            trans= torch.tensor(np.concatenate([skel_sequence['trans'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
+            dJ= np.zeros((self._batch_size, 24, 3))
+        )
         
         # Prepare batch GT
         gt_bones_batch_list = {bone : self.get_gt_bone_batch(bone) for bone in GT_BONES}
 
-        # define optim function with closure (per bone)
-        if(type=='rigid'):
-            # Prepare optimizable params
-            print()
-        elif(type=='JointsDisplacement'):
-            # Optimiezable params
-            dJ = to_params(np.zeros((self._batch_size, 24, 3)))
-            final_loss_dict = optim_JointsDisplacement(params=[dJ],
-                                                       skel_init=skel_init, 
-                                                       skel_layer=self._skel_layer,
-                                                       gt_bones_batch_dict=gt_bones_batch_list,
-                                                       watch_job=self._watch_job,
-                                                       visualize=self._visualize,
-                                                       device=self._device)
-            print()
-        elif(type=="skel"):
-            print()
-        else:
-            print("Not supported")
-            exit(0)
-        return
+        # assert optimization is supported
+        all_stages = get_fitting_stages(debug=self._debug)
+        permissible_types = all_stages.keys()
+        assert optim_type in permissible_types, f' {optim_type} Optimization is not supported, choose between {permissible_types}'
+
+        # Set optim params
+        to_params = lambda x: torch.from_numpy(x).float().to(self._device).to(self._dtype).requires_grad_(True)
+        if(optim_type == "optim_JointsDisplacement"):
+            skel_opt.dJ = to_params(skel_opt.dJ)
+            
+        final_results_list = optim_func(optim_type = optim_type,
+                                        skel_opt=skel_opt, 
+                                        skel_layer=self._skel_layer,
+                                        gt_bones_batch_dict=gt_bones_batch_list,
+                                        watch_job=self._watch_job,
+                                        visualize=self._visualize,
+                                        device=self._device,
+                                        debug=self._debug,)
+        # Save output parameters to respective files
+        paths_list = self.get_optim_results_out_path_list()
+        final_results_list[0].save_dispatch(paths_list)
+        
         
     
     def check_paths(self,):
@@ -158,6 +160,9 @@ class skeletonFitting(object):
     
     def get_results_out_path(self, batch_idx)-> str:
         return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", "results")
+    
+    def get_optim_results_out_path_list(self,)-> str:
+        return [os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", "results", "optim_params.npz") for batch_idx in range(self._batch_size)]
     
     def get_log_path(self,)-> str:
         return os.path.join(self._output_folder, 'log.txt')

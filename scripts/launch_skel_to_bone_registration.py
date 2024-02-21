@@ -58,7 +58,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     # Batch optimization
     for batch in process_batch:
         skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=True)
-        skel_fit.fit_skel_bones()
+        skel_fit.fit_skel_bones(optim_type='optim_JointsDisplacement')
         print()
         
         

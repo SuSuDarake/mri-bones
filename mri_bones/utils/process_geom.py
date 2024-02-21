@@ -151,16 +151,16 @@ def compare_bone_mesh_to_pcd_rigid_optim(mesh_list, pcd_list, device='cpu', dtyp
 # Thanks Marilyn!
 def get_submesh(verts, faces, verts_retained=None, faces_retained=None, min_vert_in_face=2):
     '''
-        Given a mesh, create a (smaller) submesh
-        indicate faces or verts to retain as indices or boolean
-        verts : Input mesh vertices (Nx3)
-        faces : Input mesh faces (Fx3)
-        verts_retained : list of the vertices indices to keep
-        @return new_verts: the new array of 3D vertices
-                new_faces: the new array of faces
-                bool_faces: the faces indices wrt the input mesh
-                vetex_ids: the vertex_ids wrt the input mesh
-        '''
+    Given a mesh, create a (smaller) submesh
+    indicate faces or verts to retain as indices or boolean
+    verts : Input mesh vertices (Nx3)
+    faces : Input mesh faces (Fx3)
+    verts_retained : list of the vertices indices to keep
+    @return new_verts: the new array of 3D vertices
+            new_faces: the new array of faces
+            bool_faces: the faces indices wrt the input mesh
+            vetex_ids: the vertex_ids wrt the input mesh
+    '''
 
     if verts_retained is not None:
         # Transform indices into bool array

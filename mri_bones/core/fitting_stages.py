@@ -17,8 +17,64 @@
 # m2s: the inverse
 # p2v, point to vertex
 
+from dataclasses import dataclass, fields, Field
+from collections.abc import Mapping
+from typing import Optional, Tuple
+from dataclasses import dataclass, asdict
+import torch
+import numpy as np
+
+#==========================================================================
+# Generic data class for optim packs
+@dataclass
+class param_pack(Mapping):
+    dJ: torch.tensor = None
+    poses: torch.tensor = None
+    betas: torch.tensor = None
+    trans: torch.tensor = None
+    per_bone_scale: torch.tensor = None
+    
+    def __getitem__(self, x):
+        return self.__dict__[x]
+
+    def __iter__(self):
+        return iter(self.__dict__)
+
+    def __len__(self):
+        return len(self.__dict__)
+    
+    def batch_size(self,):
+        return self.dJ.shape[0]
+    
+    def detach(self,):
+        cls = param_pack()
+        cls_fields: Tuple[Field, ...] = fields(self.__class__)
+        for field in cls_fields:
+            # This check is to avoid fields annotated with other types than torch.tensor
+            if getattr(self, field.name) is not None:
+                setattr(cls, field.name, getattr(self, field.name).detach().cpu().numpy())
+        return cls
+                
+    def save(self, filename):
+        np.savez(filename, **asdict(self))
+        
+    def save_dispatch(self, filenames):
+        cls = self.detach()
+        assert cls.batch_size() == len(filenames)
+        for bidx, fn in zip(range(cls.batch_size()), filenames):
+            cls.dJ = cls.dJ[bidx] if cls.dJ is not None else None
+            cls.poses = cls.poses[bidx] if cls.poses is not None else None
+            cls.betas = cls.betas[bidx] if cls.betas is not None else None
+            cls.trans = cls.trans[bidx] if cls.trans is not None else None
+            cls.per_bone_scale = cls.per_bone_scale[bidx] if cls.per_bone_scale is not None else None
+        cls.save(fn)
+                
+
+
+#==========================================================================
 # Mono stage for now
-def get_fittiing_stages(params, debug):
+# Conformant with pack dataclass
+def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_scale=None, debug=False):
     fitting_stages = {
         "optim_JointsDisplacement":
             {
@@ -41,7 +97,8 @@ def get_fittiing_stages(params, debug):
 
                     'w_p2v_per_part': 5.0,
                     'w_v2p_per_part': 1.0,
-                }
+                },
+                'opt': [dJ]
             }
     }
     return fitting_stages
