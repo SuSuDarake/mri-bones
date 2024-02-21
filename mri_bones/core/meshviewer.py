@@ -122,6 +122,7 @@ class MeshViewer(object):
         return self.trimesh_to_pymesh(mesh, material=material)
     
     # TODO: pcds are generally not updated if so, implement update_pcd function
+    # TODO: maybe use sprites?
     def create_pointcloud(self, points, color=(0.3, 0.3, 0.3, 1.0), radius=0.005, pcd_name='cloud_mesh'):
         sm = trimesh.creation.uv_sphere(radius=radius)
         sm.visual.vertex_colors = color

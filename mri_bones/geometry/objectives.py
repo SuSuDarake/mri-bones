@@ -254,7 +254,7 @@ def chamfer_distance(
 
     return cham_x, cham_y, cham_norm_x, cham_norm_y
 
-# German macclure functions
+# German macclure function
 # GMoF from PROX
 class GMoF(nn.Module):
     def __init__(self, rho=1):

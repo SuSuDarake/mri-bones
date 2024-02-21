@@ -14,10 +14,12 @@
 
 from mri_bones.core.meshviewer import MeshViewer
 from mri_bones.utils.bones import colour_bones,bone_to_bone_correspondances,skel_joints_name
-from mri_bones.core.fitting_stages import fitting_stages
-from mri_bones.geometry.objectives import py3d_point_mesh_face_distance
+from mri_bones.core.fitting_stages import get_fittiing_stages
+from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance
 from mri_bones.utils.process_geom import get_submesh
+from mri_bones.utils.misc import profile_each_line
 
+from dataclasses import dataclass
 import warnings
 import torch
 import numpy as np
@@ -34,24 +36,63 @@ SKEL_COLOR = binary_transparency[np.array([v in SKEL_opt_bpts for v in VERT_TO_P
 def get_optimizer():
     return
 
+@torch.no_grad
+def precompute_skel_bone_masks(device):
+    skel_bone_masks = {}
+    for bone in GT_BONES:
+        mask_v = torch.tensor(VERT_TO_PART_SKEL, device=device, dtype=torch.uint8)
+        mask_f = torch.tensor(FACE_TO_PART_SKEL, device=device, dtype=torch.uint8)
+        
+        mask_v_ = torch.zeros_like(mask_v, device=device, dtype=torch.bool)
+        mask_f_ = torch.zeros_like(mask_f, device=device, dtype=torch.bool)
+        
+        for skel_bone_name in bone_to_bone_correspondances['skel'][bone]:
+            mask_v_ |= torch.where(mask_v == skel_joints_name.index(skel_bone_name), True, mask_v_)
+            mask_f_ |= torch.where(mask_f == skel_joints_name.index(skel_bone_name), True, mask_f_)
+        skel_bone_masks[bone] = {'mask_v': mask_v_.nonzero().squeeze(), 'mask_f': mask_f_.nonzero().squeeze()}
+    return skel_bone_masks
+        
+SKEL_BONE_SEG = precompute_skel_bone_masks('cuda')
 
+
+#==========================================================================
+@dataclass
+class optim_output:
+    dJ: torch.tensor = None
+    poses: torch.tensor = None
+    betas: torch.tensor = None
+    trans: torch.tensor = None
+    per_bone_scale: torch.tensor = None
+    
+@dataclass
+class param_pack:
+    dJ: torch.tensor = None
+    poses: torch.tensor = None
+    betas: torch.tensor = None
+    trans: torch.tensor = None
+    per_bone_scale: torch.tensor = None
+
+#==========================================================================     
 # TODO: Create something more generic (in the amalthea spirit but more modular), need may arise for mesh to mesh reg ?
 
-def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device):
+#@profile_each_line
+def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device,debug):
     
     print("Preparing Optim")
-    stages = fitting_stages['optim_JointsDisplacement']
+    stages = get_fittiing_stages(params, debug)['optim_JointsDisplacement']
     print("===============================================================================================")
     # Instantiate meshviewer and add elements from pointclouds
     batch_size = skel_init['poses_init'].shape[0]
     # Forward skel with joints locations
     with torch.no_grad():
-        output = skel_layer.forward(poses=skel_init['poses_init'], 
-                                    betas=skel_init['betas_init'], 
-                                    trans=skel_init['trans_init'], 
-                                    dJ=params[0],
-                                    poses_type='skel', 
-                                    skelmesh=True)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            output = skel_layer.forward(poses=skel_init['poses_init'], 
+                                        betas=skel_init['betas_init'], 
+                                        trans=skel_init['trans_init'], 
+                                        dJ=params[0],
+                                        poses_type='skel', 
+                                        skelmesh=True)
     # Instantiate meshViewer
     if visualize:
         mv = MeshViewer()
@@ -70,22 +111,26 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
     # Define optimizer
     optimizer = torch.optim.LBFGS(params, **stages['lbfgs'])
     
-    # Other params
+    # Global counter (inside closure for lbgs, do not seem to be able to select it internally to optmizer)
     cntr = 0
     
     # define closure
     def closure():
+        # reset grads
         optimizer.zero_grad()
+        
         loss = 0.
         loss_str = ''
-        #cntr = cntr + 1
-        #loss_str += f'Iter: {cntr}'
         
+        # https://docs.python.org/3/reference/simple_stmts.html#grammar-token-nonlocal_stmt
+        nonlocal cntr
+        cntr = cntr + 1
+        
+        # TODO: generic way to pass params to optimizer
         # Params
         dJ=params[0]
         weights = stages['weights']
-        # Forward skel with joints locations
-        
+        # Forward skel with joints locations adn other parameters
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             output = skel_layer.forward(poses=skel_init['poses_init'], 
@@ -121,7 +166,32 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
                 loss_str += ', m2s_loss_per_part: {:.6f}'.format(m2s_loss.item())
                 
         #==================================================================================
-        # Compare bone per bone with s2m/m2s
+        # Compare bone per bone with point to point (chamfer)
+        if( ('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.) or ('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.) ):
+            # TODO: batch this as well ?
+            p2v_loss = 0.
+            v2p_loss = 0.
+            for bone in GT_BONES:
+                # Get skel mesh
+                v2p_dist, p2v_dist, _, _ = chamfer_distance(
+                                            x=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']],
+                                            y=gt_bones_batch_dict[bone].to(device))
+                                        
+                loss_str += ', p2v_dist(mean)_for_{}: {:.6f}'.format(bone, p2v_dist.mean().item())
+                # TODO: Add gmo
+                p2v_loss += weights['w_p2v_per_part'] * p2v_dist.sum() if ('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.) else 0.
+                v2p_loss += weights['w_v2p_per_part'] * v2p_dist.sum() if ('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.) else 0.
+            
+            #print(dJ[watch_job].flatten())
+            loss += p2v_loss + v2p_loss
+            if(debug):
+                if(('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.)):
+                    loss_str += ', v2p_loss_per_part: {:.6f}'.format(v2p_loss.item())
+                if(('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.)):
+                    loss_str += ', p2v_loss_per_part: {:.6f}'.format(p2v_loss.item())
+                
+        #==================================================================================
+        # Compare bone per bone with s2m/m2s to the full skel
         if( ('w_s2m_full' in weights and weights['w_s2m_full']>0.) or ('w_m2s_full' in weights and weights['w_m2s_full']>0.) ):
             # TODO: batch this as well ?
             s2m_loss = 0.
@@ -132,7 +202,7 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
                     verts=output.skel_verts,
                     faces=skel_layer.skel_f.unsqueeze(0).expand(output.skel_verts.shape[0],-1,3))
                 
-                bone_meshes = segment_skel_mesh(output, skel_layer, bone, device)
+                bone_meshes = segment_skel_output(output, skel_layer, bone, device)
                 s2m_dist,_, m2s_dist, _ = py3d_point_mesh_face_distance(
                                             meshes=skel_meshes.to(device),
                                             pcls=gt_bones_batch_dict[bone].to(device),
@@ -153,8 +223,9 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
         loss.backward()    
         
         # Debug gradients
-        print(f"DEBUG: dJ grad norm: {torch.norm(dJ.grad[watch_job], dim=1).flatten()}")
-        print(f"DEBUG: dJ norm: {torch.norm(dJ[watch_job], dim=1).flatten()}")
+        if(debug):
+            print(f"DEBUG: dJ grad norm: {torch.norm(dJ.grad[watch_job], dim=1).flatten()}")
+            print(f"DEBUG: dJ norm: {torch.norm(dJ[watch_job], dim=1).flatten()}")
         
         
         if(visualize):
@@ -165,16 +236,16 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
             # Update joints
             mv.create_pointcloud(points=output.joints[watch_job].detach().cpu().numpy(), color=(1.,0.,0.), pcd_name='joints', radius=0.01)
         
-        print('total_loss stage = {:.6f}{}'.format(loss, loss_str))
+        print('Step: {:05d} | total_loss stage = {:.6f}{}'.format(cntr, loss, loss_str))
         return loss
     
     #==================================================================================
     from tqdm import trange
-    pbar = trange(fitting_stages['optim_JointsDisplacement']['num_steps'], leave=False)
-    for _ in pbar:
+    pbar = trange(stages['num_steps'], leave=False)
+    for i in pbar:
+        print(f"Iteration {i}")
         print("===============================================================================================")
         loss = optimizer.step(closure).item()
-        pbar.set_postfix_str(f"Loss {loss:.4f}")
     
     if visualize:
         mv.close_viewer()
@@ -182,25 +253,19 @@ def optim_JointsDisplacement(params, skel_init, skel_layer ,gt_bones_batch_dict,
     return None
 
 
-
+def segment_skel_output(output, skel_model, bone, device):
+    assert bone in GT_BONES 
+    # Segment bone vertices and faces
+    return Meshes(verts=output.skel_verts[:,SKEL_BONE_SEG[bone]['mask_v']],
+                  faces=skel_model.skel_f[SKEL_BONE_SEG[bone]['mask_f']].unsqueeze(0).expand(output.skel_verts.shape[0],-1,3))
+    
 def segment_skel_mesh(output, skel_model, bone, device):
     assert bone in GT_BONES
-    # Detrministic helps ? get_submesh
-    mask_v = torch.tensor(VERT_TO_PART_SKEL, device=device, dtype=torch.uint8)
-    mask_f = torch.tensor(FACE_TO_PART_SKEL, device=device, dtype=torch.uint8)
-    
-    mask_v_ = torch.zeros_like(mask_v, device=device, dtype=torch.bool)
-    mask_f_ = torch.zeros_like(mask_f, device=device, dtype=torch.bool)
-    
-    for skel_bone_name in bone_to_bone_correspondances['skel'][bone]:
-        mask_v_tmp = (mask_v == skel_joints_name.index(skel_bone_name)).nonzero(as_tuple=True)[0]
-        mask_v_[mask_v_tmp] = True
-        mask_f_tmp = (mask_f == skel_joints_name.index(skel_bone_name)).nonzero(as_tuple=True)[0]
-        mask_f_[mask_f_tmp] = True
-    
-    mask_v_ = (mask_v_ == True).nonzero(as_tuple=True)[0]
-    mask_f_ = (mask_f_ == True).nonzero(as_tuple=True)[0]
-    print()
-    # Segment bone vertices and faces
-    return Meshes(verts=output.skel_verts[:, mask_v_],
-                  faces=skel_model.skel_f[mask_f_].unsqueeze(0).expand(output.skel_verts.shape[0],-1,3))
+    #return Meshes(verts=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']],
+    #              faces=skel_model.skel_f[SKEL_BONE_SEG[bone]['mask_f']].unsqueeze(0).expand(output.skel_verts.shape[0],-1,3))
+    skel_mesh =  Meshes(
+                    verts=output.skel_verts,
+                    faces=skel_model.skel_f.unsqueeze(0).expand(output.skel_verts.shape[0],-1,3))
+    return skel_mesh.submeshes(
+        face_indices=SKEL_BONE_SEG[bone]['mask_f'].unsqueeze(0).expand(
+            output.skel_verts.shape[0],SKEL_BONE_SEG[bone]['mask_f'].shape[0]).to(device))

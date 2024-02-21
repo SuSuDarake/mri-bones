@@ -17,6 +17,7 @@ import numpy as np
 import os
 import sys
 import pandas as pd
+import traceback
 
 
 sys.path.append('./')
@@ -24,8 +25,9 @@ sys.path.append('./deps/SKEL')
 sys.path.append('./deps/OSSO')
 
 from mri_bones.core.skeleton_inf import skeletonInference
-from mri_bones.utils.misc import chunks, _job
+from mri_bones.utils.misc import exception_handle
 from mri_bones.utils.bones import colour_bones
+
 
 def main(dataset_path, exclude, output_folder, description, threads, debug, metric, device='cpu'):
     # Parse for each gender
@@ -44,15 +46,18 @@ def main(dataset_path, exclude, output_folder, description, threads, debug, metr
                     just_fit_skel = True
                     skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
                                                 debug, gender, just_fit_skel, device,)
-                    # Get results path
-                    distances = np.load(skel_inf.get_metric_file_path('distance', gender, sid, "npz"), allow_pickle=True)
-                    data_struct = []
-                    for arr in distances.files:
-                        data_struct.append(distances[arr].item())
-                    data[gender].append({'distance': data_struct[2*i+j]['metrics_mm'][metric],
-                                        'model' : model,
-                                        'bone' : bone,})
-
+                    try:
+                        # Get results path
+                        distances = np.load(skel_inf.get_metric_file_path('distance', gender, sid, "npz"), allow_pickle=True)
+                        data_struct = []
+                        for arr in distances.files:
+                            data_struct.append(distances[arr].item())
+                        data[gender].append({'distance': data_struct[2*i+j]['metrics_mm'][metric],
+                                            'model' : model,
+                                            'bone' : bone,})
+                    except Exception as e:
+                        print(f" Bone {bone} from subject {sid} from {gender} skipped!")
+                        #print(traceback.format_exc())
     
     import seaborn as sns
     import matplotlib.pyplot as plt
@@ -68,18 +73,20 @@ def main(dataset_path, exclude, output_folder, description, threads, debug, metr
                 palette=["r", "b"],
                 data=df,
                 width=0.6,
-                showmeans=True)
+                showmeans=False,
+                showfliers=False)
 
     # Add a title
     plt.title("Box Plot of OSSO/SKEL prediction distance to GT")
 
     # Add labels to the axes
-    plt.xlabel(f"Distance {metric} in (mm)")
-    plt.ylabel("Bone groups")
+    plt.ylabel(f"Distance {metric} in (mm)")
+    plt.xlabel("Bone groups")
     # Sometimes ou just love Python for doing unhinged stuff like this!
-    [plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
+    #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
     plt.savefig(os.path.join(output_folder,f"distance_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
     #plt.show()
+    plt.clf()
 
 
 

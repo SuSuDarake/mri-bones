@@ -13,6 +13,20 @@
 # limitations under the License.
 from dataclasses import dataclass
 
+
+from decorator import decorator
+from line_profiler import LineProfiler
+
+# From https://gist.github.com/kylegibson/6583590
+@decorator
+def profile_each_line(func, *args, **kwargs):
+    profiler = LineProfiler()
+    profiled_func = profiler(func)
+    try:
+        profiled_func(*args, **kwargs)
+    finally:
+        profiler.print_stats()
+
 def modules_aesthetic_wrapper(func):
     # Create terminal blocks for better output
     def wrap(*args, **kwargs):

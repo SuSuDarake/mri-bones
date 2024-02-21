@@ -12,25 +12,36 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# Notation
+# s2m: pointcloud to mesh, point to triangle distance
+# m2s: the inverse
+# p2v, point to vertex
 
 # Mono stage for now
-fitting_stages = {
-    "optim_JointsDisplacement":
-        {
-            'lbfgs':
+def get_fittiing_stages(params, debug):
+    fitting_stages = {
+        "optim_JointsDisplacement":
             {
-                'lr':1e-1,
-                'max_iter': 1000,
-                'line_search_fn': 'strong_wolfe',
-                'tolerance_change': 1e-4,
-            },
-            'num_steps': 1,
-            'weights':
-            {
-                'w_s2m_full':1.0,
-                'w_m2s_full': 0.0,
-                'w_s2m_per_part':.0,
-                'w_m2s_per_part': 0.0,
+                'lbfgs':
+                {
+                    'lr':1e-1,
+                    'max_iter': 1000 if not debug else 10,
+                    'line_search_fn': 'strong_wolfe',
+                    'tolerance_change': 1e-4 if not debug else 1.,
+                },
+                'num_steps': 1,
+                #'gmo_p2v': 
+                'weights':
+                {
+                    'w_s2m_full':0.0,
+                    'w_m2s_full': 0.0,
+
+                    'w_s2m_per_part': 0.0,
+                    'w_m2s_per_part': 0.0,
+
+                    'w_p2v_per_part': 5.0,
+                    'w_v2p_per_part': 1.0,
+                }
             }
-        }
-}
+    }
+    return fitting_stages
