@@ -158,10 +158,13 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
                                             y=gt_bones_batch_dict[bone].to(device))
                                         
                 loss_str += ', p2v_dist(mean)_for_{}: {:.6f}'.format(bone, p2v_dist.mean().item())
+                loss_str += ', p2v_dist(max)_for_{}: {:.6f}'.format(bone, p2v_dist.max().item())
+
                 # TODO: Add gmo
                 p2v_loss += weights['w_p2v_per_part'] * p2v_dist.sum() if ('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.) else 0.
                 v2p_loss += weights['w_v2p_per_part'] * v2p_dist.sum() if ('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.) else 0.
-            
+                print(skel_opt.betas)
+                
             #print(dJ[watch_job].flatten())
             loss += p2v_loss + v2p_loss
             if(debug):
@@ -200,7 +203,8 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
                 loss_str += ', m2s_loss_full: {:.6f}'.format(m2s_loss.item())
             
         # Backwards with ya!
-        loss.backward()    
+        loss.backward()  
+        
         
         # Debug gradients
         if(debug):

@@ -80,10 +80,10 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
             {
                 'lbfgs':
                 {
-                    'lr':1e-1,
+                    'lr':5e-1,
                     'max_iter': 1000 if not debug else 10,
                     'line_search_fn': 'strong_wolfe',
-                    'tolerance_change': 1e-4 if not debug else 1.,
+                    'tolerance_change': 1e-8 if not debug else 1.,
                 },
                 'num_steps': 1,
                 #'gmo_p2v': 

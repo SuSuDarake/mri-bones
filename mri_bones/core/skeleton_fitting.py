@@ -83,7 +83,7 @@ class skeletonFitting(object):
             poses= torch.tensor(np.concatenate([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
             betas= torch.tensor(np.concatenate([skel_sequence['betas'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
             trans= torch.tensor(np.concatenate([skel_sequence['trans'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
-            dJ= np.zeros((self._batch_size, 24, 3))
+            dJ= torch.tensor(np.concatenate([np.zeros((self._batch_size, 24, 3)) for skel_sequence in skel_sequences]), device=self._device, requires_grad=False, dtype=self._dtype).reshape(self._batch_size, 24, 3)
         )
         
         # Prepare batch GT
@@ -97,7 +97,9 @@ class skeletonFitting(object):
         # Set optim params
         to_params = lambda x: torch.from_numpy(x).float().to(self._device).to(self._dtype).requires_grad_(True)
         if(optim_type == "optim_JointsDisplacement"):
-            skel_opt.dJ = to_params(skel_opt.dJ)
+            skel_opt.dJ = to_params(skel_opt.dJ.cpu().numpy())
+        if(True):
+            skel_opt.poses = to_params(skel_opt.poses.cpu().numpy())
             
         final_results_list = optim_func(optim_type = optim_type,
                                         skel_opt=skel_opt, 
