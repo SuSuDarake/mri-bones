@@ -95,13 +95,25 @@ class skeletonFitting(object):
         assert optim_type in permissible_types, f' {optim_type} Optimization is not supported, choose between {permissible_types}'
 
         # Set optim params
-        to_params = lambda x: torch.from_numpy(x).float().to(self._device).to(self._dtype).requires_grad_(True)
+        to_params = lambda x: x.float().to(self._device).to(self._dtype).requires_grad_(True)
+        
+        # TODO: I'm still not sure it's 100% safe to grad everything and that's it (controll it entirely from  fitting stages)
         if(optim_type == "optim_JointsDisplacement"):
-            skel_opt.dJ = to_params(skel_opt.dJ.cpu().numpy())
-        if(True):
-            skel_opt.poses = to_params(skel_opt.poses.cpu().numpy())
+            skel_opt.dJ = to_params(skel_opt.dJ)
             
-        final_results_list = optim_func(optim_type = optim_type,
+        if(optim_type == "optim_JointsDisplacement_Poses_Betas"):
+            skel_opt.poses = to_params(skel_opt.poses)
+            skel_opt.betas = to_params(skel_opt.betas)
+            skel_opt.dJ = to_params(skel_opt.dJ)
+            
+        if(optim_type == "Hierarchical_optim_JointsDisplacement_Poses_Betas"):
+            skel_opt.poses = to_params(skel_opt.poses)
+            skel_opt.betas = to_params(skel_opt.betas)
+            skel_opt.dJ = to_params(skel_opt.dJ)
+        
+        # Get stages and launch optim
+        stages = get_fitting_stages(**skel_opt, debug=self._debug)[optim_type]
+        final_results_list = optim_func(stages = stages,
                                         skel_opt=skel_opt, 
                                         skel_layer=self._skel_layer,
                                         gt_bones_batch_dict=gt_bones_batch_list,
@@ -109,12 +121,15 @@ class skeletonFitting(object):
                                         visualize=self._visualize,
                                         device=self._device,
                                         debug=self._debug,)
+        
         # Save output parameters to respective files
+        #self.save_results(final_results_list=final_results_list)
+        
+    def save_results(self, final_results_list):
+        # TODO: print and save results
         paths_list = self.get_optim_results_out_path_list()
         final_results_list[0].save_dispatch(paths_list)
         
-        
-    
     def check_paths(self,):
         return all([os.path.exists(os.path.join(self._dataset_path, job.gender, job.sequence_id)) for job in self._batch])
     

@@ -14,15 +14,15 @@
 
 from mri_bones.core.meshviewer import MeshViewer
 from mri_bones.utils.bones import colour_bones,bone_to_bone_correspondances,skel_joints_name
-from mri_bones.core.fitting_stages import get_fitting_stages, param_pack
-from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance
+from mri_bones.core.fitting_stages import get_fitting_stages, param_pack ,results_pack
+from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance, GMoF
 from mri_bones.utils.process_geom import get_submesh
 from mri_bones.utils.misc import profile_each_line
-
 
 import warnings
 import torch
 import numpy as np
+from dataclasses import dataclass, fields
 from pytorch3d.structures import Meshes, Pointclouds
 
 # Precomputed tables
@@ -57,12 +57,12 @@ SKEL_BONE_SEG = precompute_skel_bone_masks('cuda')
 # TODO: Create something more generic (in the amalthea spirit but more modular), need may arise for mesh to mesh reg ?
 
 #@profile_each_line
-def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device,debug):
+def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device,debug):
     print("Preparing Optim")
-    stages = get_fitting_stages(**skel_opt, debug=debug)[optim_type]
     print("===============================================================================================")
     # Instantiate meshviewer and add elements from pointclouds
     batch_size = skel_opt.poses.shape[0]
+    
     # Forward skel with joints locations
     with torch.no_grad():
         with warnings.catch_warnings():
@@ -80,8 +80,9 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
             mv.create_pointcloud(points=gt_bones_batch_dict[bone].points[watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
         mv.update_mesh(vertices=output.skel_verts[watch_job].cpu().numpy(), faces=skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR, mesh_name="skel_mesh")
         mv.create_pointcloud(points=output.joints[watch_job].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
-        
-    # Trasform to torch
+       
+    #========================================================================================= 
+    # Transform to torch
     for bone in GT_BONES:
         gt_bones_batch_dict[bone] = gt_bones_batch_dict[bone].to_py3d(device=device)
         
@@ -90,12 +91,20 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
     
     # Define optimizer
     optimizer = torch.optim.LBFGS(stages['opt'], **stages['lbfgs'])
+    if(stages['lbfgs']['tolerance_change'] > 1.):
+        print((f"WARNING: You are setting learning rate to {stages['lbfgs']['tolerance_change']} > 1."))
     
-    # Global counter (inside closure for lbgs, do not seem to be able to select it internally to optmizer)
+    # Global counter (inside closure for lbgs, do not seem to be able to select it internally to optmizer) and other parameters
     cntr = 0
+    first_iter_results = results_pack()
+    
+    # Objective functions
+    gmo_s2m = GMoF(stages['rho_s2m']) if 'rho_s2m' in stages else None
+    gmo_p2p = GMoF(stages['rho_p2p']) if 'rho_p2p' in stages else None
+    
     
     # define closure
-    def closure():
+    def closure(backwards=True):
         # reset grads
         optimizer.zero_grad()
         
@@ -104,6 +113,7 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
         
         # https://docs.python.org/3/reference/simple_stmts.html#grammar-token-nonlocal_stmt
         nonlocal cntr
+        nonlocal first_iter_results
         cntr = cntr + 1
         
         # TODO: generic way to pass params to optimizer
@@ -133,10 +143,15 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
                                             pcls=gt_bones_batch_dict[bone].to(device),
                                             do_f2p=('w_m2s_per_part' in weights and weights['w_m2s_per_part']>0.)
                                         )
-                loss_str += ', s2m_dist(mean)_for_{}: {:.6f}'.format(bone, s2m_dist.mean().item())
-                # TODO: Add gmo
+                if(debug):
+                    loss_str += ', s2m_dist(mean)_for_{}: {:.6f}'.format(bone, s2m_dist.mean().item())
+
                 s2m_loss += weights['w_s2m_per_part'] * s2m_dist.sum() if ('w_s2m_per_part' in weights and weights['w_s2m_per_part']>0.) else 0.
                 m2s_loss += weights['w_m2s_per_part'] * m2s_dist.sum() if ('w_m2s_per_part' in weights and weights['w_m2s_per_part']>0.) else 0.
+                
+            # Save first iteration for comparison
+            if(cntr==1):
+                first_iter_results=results_pack(v2p_dist=v2p_dist.detach().cpu(), p2v_dist=p2v_dist.detach().cpu())
             
             #print(dJ[watch_job].flatten())
             loss += s2m_loss + m2s_loss
@@ -153,26 +168,36 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
             v2p_loss = 0.
             for bone in GT_BONES:
                 # Get skel mesh
-                v2p_dist, p2v_dist, _, _ = chamfer_distance(
-                                            x=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']],
-                                            y=gt_bones_batch_dict[bone].to(device))
-                                        
-                loss_str += ', p2v_dist(mean)_for_{}: {:.6f}'.format(bone, p2v_dist.mean().item())
-                loss_str += ', p2v_dist(max)_for_{}: {:.6f}'.format(bone, p2v_dist.max().item())
+                
+                v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
+                                                                                        x=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']],
+                                                                                        y=gt_bones_batch_dict[bone].points_padded().to(device))
+                if(debug):                        
+                    loss_str += ', p2v_dist(mean)_for_{}: {:.6f}'.format(bone, p2v_dist.mean().item())
 
-                # TODO: Add gmo
                 p2v_loss += weights['w_p2v_per_part'] * p2v_dist.sum() if ('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.) else 0.
                 v2p_loss += weights['w_v2p_per_part'] * v2p_dist.sum() if ('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.) else 0.
-                print(skel_opt.betas)
                 
-            #print(dJ[watch_job].flatten())
-            loss += p2v_loss + v2p_loss
+                # Debug points viz
+                if(debug):
+                    mv.create_pointcloud(points=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']][watch_job].detach().cpu().numpy(), color=(0.,1.,0.), radius=0.002, pcd_name='debug skel')
+                    mv.create_pointcloud(points=gt_bones_batch_dict[bone].points_padded()[watch_job].cpu().numpy(), color=(0.,0.,1.), radius=0.002, pcd_name='debug bon')
+                
+            # Save first iteration for comparison
+            if(cntr==1):
+                first_iter_results=results_pack(v2p_dist=v2p_dist.detach().cpu(), p2v_dist=p2v_dist.detach().cpu())
+                    
             if(debug):
-                if(('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.)):
-                    loss_str += ', v2p_loss_per_part: {:.6f}'.format(v2p_loss.item())
-                if(('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.)):
-                    loss_str += ', p2v_loss_per_part: {:.6f}'.format(p2v_loss.item())
-                
+                print("Optimized pack")
+                print(skel_opt)
+    
+            loss += p2v_loss + v2p_loss
+            
+            if(('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.)):
+                loss_str += ', v2p_loss_per_part: {:.6f}'.format(v2p_loss.item())
+            if(('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.)):
+                loss_str += ', p2v_loss_per_part: {:.6f}'.format(p2v_loss.item())     
+                 
         #==================================================================================
         # Compare bone per bone with s2m/m2s to the full skel
         if( ('w_s2m_full' in weights and weights['w_s2m_full']>0.) or ('w_m2s_full' in weights and weights['w_m2s_full']>0.) ):
@@ -196,31 +221,36 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
                 m2s_loss += weights['w_m2s_full'] * m2s_dist.sum() if ('w_m2s_full' in weights and weights['w_m2s_full']>0.) else 0.
             
             #print(dJ[watch_job].flatten())
-            loss += s2m_loss
+            loss += s2m_loss+m2s_loss
+            
             if(('w_s2m_full' in weights and weights['w_s2m_full']>0.)):
                 loss_str += ', s2m_loss_full: {:.6f}'.format(s2m_loss.item())
             if(('w_m2s_full' in weights and weights['w_m2s_full']>0.)):
                 loss_str += ', m2s_loss_full: {:.6f}'.format(m2s_loss.item())
             
         # Backwards with ya!
-        loss.backward()  
+        if(backwards):
+            loss.backward()  
         
         
-        # Debug gradients
-        if(debug):
-            print(f"DEBUG: dJ grad norm: {torch.norm(skel_opt.dJ.grad[watch_job], dim=1).flatten()}")
-            print(f"DEBUG: dJ norm: {torch.norm(skel_opt.dJ[watch_job], dim=1).flatten()}")
+            # Debug gradients
+            if(debug):
+                print(f"DEBUG: dJ grad norm: {torch.norm(skel_opt.dJ.grad[watch_job], dim=1).flatten()}")
+                print(f"DEBUG: dJ norm: {torch.norm(skel_opt.dJ[watch_job], dim=1).flatten()}")
+            
+            
+            if(visualize and debug):
+                # Uppdate skel mesh
+                mv.update_mesh(vertices=output.skel_verts[watch_job].clone().detach().cpu().numpy(), 
+                            faces=skel_layer.skel_f.detach().cpu().numpy(), 
+                            color=SKEL_COLOR, mesh_name="skel_mesh")
+                # Update joints
+                mv.create_pointcloud(points=output.joints[watch_job].detach().cpu().numpy(), color=(1.,0.,0.), pcd_name='joints', radius=0.01)
+            
+            print('Step: {:05d} | total_loss stage = {:.6f}{}'.format(cntr, loss, loss_str))
+            return loss
         
-        
-        if(visualize):
-            # Uppdate skel mesh
-            mv.update_mesh(vertices=output.skel_verts[watch_job].clone().detach().cpu().numpy(), 
-                           faces=skel_layer.skel_f.detach().cpu().numpy(), 
-                           color=SKEL_COLOR, mesh_name="skel_mesh")
-            # Update joints
-            mv.create_pointcloud(points=output.joints[watch_job].detach().cpu().numpy(), color=(1.,0.,0.), pcd_name='joints', radius=0.01)
-        
-        print('Step: {:05d} | total_loss stage = {:.6f}{}'.format(cntr, loss, loss_str))
+        # Force the optimizer to loop once with the latest results and stop
         return loss
     
     #==================================================================================
@@ -228,10 +258,20 @@ def optim_func(optim_type, skel_opt, skel_layer ,gt_bones_batch_dict, visualize,
     from tqdm import trange
     pbar = trange(stages['num_steps'], leave=False)
     for i in pbar:
+        results_list.append({})
         print(f"Iteration {i}")
         print("===============================================================================================")
         loss = optimizer.step(closure).item()
-        results_list.append(skel_opt)
+        # Reset counter
+        cntr = 0
+        results_list[i]['skel_opt'] = skel_opt
+        results_list[i]['first_iter_results'] = first_iter_results
+        
+        # Evaluate last iteration
+        #optimizer.step(closure())
+        #results_list[i]['last_iter_results'] = first_iter_results
+        #print()
+        
     if visualize:
         mv.close_viewer()
         

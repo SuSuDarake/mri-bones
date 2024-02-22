@@ -55,11 +55,15 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     
     #-------------------------------------------------------------------------------------------
     # The last skeInf object is used only through static methods
+    print("#########")
+    print(f"Processing {len(full_list)} registrations")
+    print("#########")
     # Batch optimization
-    for batch in process_batch:
+    for batch in process_batch[start_id:]:
+        print(f"Running batch {batch}")
         skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=True)
-        skel_fit.fit_skel_bones(optim_type='optim_JointsDisplacement')
-        print()
+        #skel_fit.fit_skel_bones(optim_type='optim_JointsDisplacement')
+        skel_fit.fit_skel_bones(optim_type='optim_JointsDisplacement_Poses_Betas')
         
         
     

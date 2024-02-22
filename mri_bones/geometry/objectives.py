@@ -189,6 +189,9 @@ def chamfer_distance(
 
     cham_x = x_nn.dists[..., 0]  # (N, P1)
     cham_y = y_nn.dists[..., 0]  # (N, P2)
+    
+    dist_x = torch.sqrt(x_nn.dists[..., 0])  # (N, P1)
+    dist_y = torch.sqrt(y_nn.dists[..., 0])  # (N, P2)
 
     if is_x_heterogeneous:
         cham_x[x_mask] = 0.0
@@ -252,7 +255,7 @@ def chamfer_distance(
     # cham_dist = cham_x + cham_y
     # cham_normals = cham_norm_x + cham_norm_y if return_normals else None
 
-    return cham_x, cham_y, cham_norm_x, cham_norm_y
+    return cham_x, cham_y, cham_norm_x, cham_norm_y, dist_x, dist_y
 
 # German macclure function
 # GMoF from PROX

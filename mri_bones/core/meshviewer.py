@@ -86,8 +86,11 @@ class MeshViewer(object):
         self.transf = trimesh.transformations.rotation_matrix
 
         self.body_color = body_color
-        self.scene = pyrender.Scene(bg_color=[83. / 255., 92. / 255., 93. / 255., 1.],
+        self.scene = pyrender.Scene(bg_color=[83. / 255., 92. / 255., 93. / 255., 0.0],
                                     ambient_light=(0.3, 0.3, 0.3))
+        # https://github.com/mmatl/pyrender/issues/137
+        self._flags = pyrender.RenderFlags.RGBA 
+        self.renderer = pyrender.OffscreenRenderer(width, height)
 
         pc = pyrender.PerspectiveCamera(yfov=np.pi / 3.0,
                                         aspectRatio=float(width) / height)

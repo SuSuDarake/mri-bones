@@ -23,9 +23,74 @@ from typing import Optional, Tuple
 from dataclasses import dataclass, asdict
 import torch
 import numpy as np
+import os
+
+
+
+#==========================================================================
+# Mono stage for now
+# Conformant with pack dataclass
+def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_scale=None, debug=False):
+    fitting_stages = {
+        "optim_JointsDisplacement":
+            {
+                'lbfgs':
+                {
+                    'lr':5e-1,
+                    'max_iter': 1000 if 'FASTER_OPT' not in os.environ else 10,
+                    'line_search_fn': 'strong_wolfe',
+                    'tolerance_change': 1e-8 if 'FASTER_OPT' not in os.environ else 1.,
+                },
+                'num_steps': 1,
+                'weights':
+                {
+                    'w_s2m_full':0.0,
+                    'w_m2s_full': 0.0,
+
+                    'w_s2m_per_part': 0.0,
+                    'w_m2s_per_part': 0.0,
+
+                    'w_p2v_per_part': 5.0,
+                    'w_v2p_per_part': 0.0,
+                },
+                'rho_s2m': 0.01,
+                'rho_m2s': 0.01,
+                'rho_p2p': 0.01,
+                'opt': [dJ, ]
+            },
+        "optim_JointsDisplacement_Poses_Betas":
+            {
+                'lbfgs':
+                {
+                    'lr':5e-1,
+                    'max_iter': 1000 if 'FASTER_OPT' not in os.environ else 10,
+                    'line_search_fn': 'strong_wolfe',
+                    'tolerance_change': 1e-8 if 'FASTER_OPT' not in os.environ else 1.,
+                },
+                'num_steps': 2,
+                'weights':
+                {
+                    'w_s2m_full':0.0,
+                    'w_m2s_full': 0.0,
+
+                    'w_s2m_per_part': 0.0,
+                    'w_m2s_per_part': 0.0,
+
+                    'w_p2v_per_part': 5.0,
+                    'w_v2p_per_part': 0.0,
+                },
+                'rho_s2m': 0.01,
+                'rho_m2s': 0.01,
+                'rho_p2p': 0.01,
+                'opt': [dJ, poses, betas,]
+            }
+    }
+    return fitting_stages
+
 
 #==========================================================================
 # Generic data class for optim packs
+# Force rechecking by not implementing it generically!
 @dataclass
 class param_pack(Mapping):
     dJ: torch.tensor = None
@@ -68,37 +133,22 @@ class param_pack(Mapping):
             cls.trans = cls.trans[bidx] if cls.trans is not None else None
             cls.per_bone_scale = cls.per_bone_scale[bidx] if cls.per_bone_scale is not None else None
         cls.save(fn)
+        
+@dataclass
+class results_pack(param_pack):
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+    
+    def save_dispatch(self, filenames):
+        cls = self.detach()
+        assert cls.batch_size() == len(filenames)
+        for bidx, fn in zip(range(cls.batch_size()), filenames):
+            cls.v2p_dist = cls.dJ[bidx] if cls.dJ is not None else None
+            cls.p2v_dist = cls.poses[bidx] if cls.poses is not None else None
+            cls.s2m_dist = cls.betas[bidx] if cls.betas is not None else None
+            cls.m2s_dist = cls.trans[bidx] if cls.trans is not None else None
+            cls.per_bone_scale = cls.per_bone_scale[bidx] if cls.per_bone_scale is not None else None
+        cls.save(fn)
                 
 
 
-#==========================================================================
-# Mono stage for now
-# Conformant with pack dataclass
-def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_scale=None, debug=False):
-    fitting_stages = {
-        "optim_JointsDisplacement":
-            {
-                'lbfgs':
-                {
-                    'lr':5e-1,
-                    'max_iter': 1000 if not debug else 10,
-                    'line_search_fn': 'strong_wolfe',
-                    'tolerance_change': 1e-8 if not debug else 1.,
-                },
-                'num_steps': 1,
-                #'gmo_p2v': 
-                'weights':
-                {
-                    'w_s2m_full':0.0,
-                    'w_m2s_full': 0.0,
-
-                    'w_s2m_per_part': 0.0,
-                    'w_m2s_per_part': 0.0,
-
-                    'w_p2v_per_part': 5.0,
-                    'w_v2p_per_part': 1.0,
-                },
-                'opt': [dJ]
-            }
-    }
-    return fitting_stages
