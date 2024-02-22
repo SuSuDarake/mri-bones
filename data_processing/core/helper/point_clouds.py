@@ -807,12 +807,12 @@ def generate_pcs(subject_path, palette, display=False, label=False, with_offsets
 
         pts, values, offset_resolution, offset_center= slices_to_pc(subject_path, seg, offset_resolution, offset_center, with_offsets=with_offsets)
         
-        #if seg == 'BODY_CONTOUR':
-        valid_idx = filter_contour_pc(pts)
-        if not len(valid_idx[0]) == values.shape[0]:
-            print(f"WARNING: {len(valid_idx[0])} points were filtered from the point cloud")
-        # Clean the first and last slices artifacts
-        pts, values = pts[valid_idx], values[valid_idx]
+        if seg == 'BODY_CONTOUR':
+            valid_idx = filter_contour_pc(pts)
+            if not len(valid_idx[0]) == values.shape[0]:
+                print(f"WARNING: {len(valid_idx[0])} points were filtered from the point cloud")
+            # Clean the first and last slices artifacts
+            pts, values = pts[valid_idx], values[valid_idx]
         if pts.shape[0] > 0:
             if seg not in ['BODY_CONTOUR','Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
                 color=palette[seg]['value']
