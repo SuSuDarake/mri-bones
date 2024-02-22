@@ -34,7 +34,7 @@ palette = {0: [0.0, 0.0, 0.0],
 10: [0.27058823529, 0.80784313725, 0.63529411764]}
 
 all_bones = ['Femur', 'Humerus', 'Pelvis', 'Radius-Ulna', 'Tibia-Fibula']
-with open('palette.json', 'rb') as f:
+with open('data/palette.json', 'rb') as f:
     multilabel_dict = json.load(f)
 
 
@@ -171,10 +171,10 @@ def plt_before_and_after_merge(labeled_mask, new_labeled_mask, path_patient, idx
 def extend_multilabeled_mask(island_mask, island_dilated_mask, labeled_mask, path_patient,idx=0, debug=False):
     # connected components
     nb_blobs, labels, stats, centroids = cv2.connectedComponentsWithStats(island_dilated_mask.astype('uint8'), connectivity=4)
-
+    
     # if no empty, nothing to be done
     if nb_blobs <= 1:
-        return 0
+        return labeled_mask, False
 
     # remove background statistics
     stats = stats[1:]
@@ -182,7 +182,7 @@ def extend_multilabeled_mask(island_mask, island_dilated_mask, labeled_mask, pat
     sizes = stats[:, -1]
     arbitrated_mask=False
     new_labeled_mask = labeled_mask.copy()
-
+    
     for blob in range(nb_blobs):
         # get a blob mask. Note these are dilated for assigning labels
         blob_mask_dilated = (labels == blob + 1)
@@ -235,7 +235,7 @@ def extend_multilabeled_mask(island_mask, island_dilated_mask, labeled_mask, pat
             """
             labels_list=np.unique(labeled_mask)
             nb_labels = len(labels_list)
-            print('', labels_list)
+            # print('', labels_list)
             if nb_labels==1:
                 new_labeled_mask[blob_mask] = labels_list[0]
             else:
@@ -288,7 +288,7 @@ def fix_mask(binary_all_mask, multilabel_all_mask, multi_labeled_mask_labeled, p
         plt.imshow(green_dilated, cmap='gray')
         plt.title('green dilated')
         plt.show()
-        
+    
     new_mask, arbitrated_mask = extend_multilabeled_mask(green, green_dilated, multi_labeled_mask_labeled, path_patient, idx=idx, debug=debug)
     if arbitrated_mask:
         with open(os.path.join(path_patient,'Arbitration.txt'),'a+') as f:
@@ -300,6 +300,16 @@ def fix_mask(binary_all_mask, multilabel_all_mask, multi_labeled_mask_labeled, p
         
     return new_mask
 
+def save_new_masks(path_patient,new_mask,i):
+    file=sorted(os.listdir(os.path.join(path_patient,'png')))[i]
+    for bone in all_bones:
+        
+        b=np.where(new_mask==multilabel_dict[bone]['Pixel'],255,0)
+        
+        cv2.imwrite(os.path.join(path_patient,bone,file),b)
+    return
+
+
 def arbitrate_binary_and_multilabel_masks(
         binary_all_masks,
         multilabel_all_masks,
@@ -310,15 +320,20 @@ def arbitrate_binary_and_multilabel_masks(
     num_images = len(binary_all_masks)
     new_mask_array = []
     for i in range(num_images):
-        
-        new_mask = fix_mask(binary_all_masks[i],
-            multilabel_all_masks[i],
-            multi_labeled_mask_array[i],
-            path_patient,
-            idx=i,
+        if not np.any(binary_all_masks[i]) and not np.any(multilabel_all_masks[i]):
+            new_mask=multilabel_all_masks[i]
+        else:
             
-            debug=debug
-        )
+            new_mask = fix_mask(binary_all_masks[i],
+                multilabel_all_masks[i],
+                multi_labeled_mask_array[i],
+                path_patient,
+                idx=i,
+                
+                debug=debug
+            )
+        save_new_masks(path_patient, new_mask,i)
+        
         new_mask_array.append(new_mask)
         
     return new_mask_array
@@ -370,12 +385,13 @@ if __name__=='__main__':
                 binary_bone_all_mask = get_bone_all_mask_array(path_patient_v)
 
                 # fetch multibone all mask png
-                multibone_all_mask = get_bone_all_mask_array(path_patient, dataset='BONES')
+                multibone_all_mask = get_bone_all_mask_array(path_patient, dataset='multibone')
 
                 assert len(binary_bone_all_mask) == len(multibone_all_mask), ("Diff no. of images in binary and "
                                                                               "multilabel bone dataset.")
 
-                print(f'{len(binary_bone_all_mask)}, {len(multibone_all_mask)}')
+                #print(f'{len(binary_bone_all_mask)}, {len(multibone_all_mask)}')
+                
                 dcm_array = get_dcm_array(path_patient)
                 # fetch multibone masks
                 multi_labeled_mask_array = get_multibone_masks(path_patient)
@@ -383,8 +399,10 @@ if __name__=='__main__':
                     pass
                 assert len(binary_bone_all_mask) == len(multi_labeled_mask_array), ("Diff no. of images in png folder and "
                                                                               "individual bone folders in multilabel dataset.")
+                
                 merged_multibone_array = arbitrate_binary_and_multilabel_masks(binary_bone_all_mask,
                                                       multibone_all_mask,
                                                       multi_labeled_mask_array,path_patient, debug=args.debug)
-
-                overlay_masks_on_dcm(dcm_array, multi_labeled_mask_array, merged_multibone_array,path_patient)
+                
+                if args.debug:
+                    overlay_masks_on_dcm(dcm_array, multi_labeled_mask_array, merged_multibone_array,path_patient)
