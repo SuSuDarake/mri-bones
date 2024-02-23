@@ -16,7 +16,6 @@ from mri_bones.core.meshviewer import MeshViewer
 from mri_bones.utils.bones import colour_bones,bone_to_bone_correspondances,skel_joints_name
 from mri_bones.core.fitting_stages import get_fitting_stages, param_pack ,results_pack
 from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance, GMoF
-from mri_bones.utils.process_geom import get_submesh
 from mri_bones.utils.misc import profile_each_line
 
 import warnings
@@ -49,7 +48,7 @@ def precompute_skel_bone_masks(device):
             mask_f_ |= torch.where(mask_f == skel_joints_name.index(skel_bone_name), True, mask_f_)
         skel_bone_masks[bone] = {'mask_v': mask_v_.nonzero().squeeze(), 'mask_f': mask_f_.nonzero().squeeze()}
     return skel_bone_masks
-        
+# Done once per launch    
 SKEL_BONE_SEG = precompute_skel_bone_masks('cuda')
         
 
@@ -83,16 +82,16 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
        
     #========================================================================================= 
     # Transform to torch
-    for bone in GT_BONES:
+    for bone in stages['bones']:
         gt_bones_batch_dict[bone] = gt_bones_batch_dict[bone].to_py3d(device=device)
         
     # Merge into batched point cloud
     batch_pointcloud = None 
     
     # Define optimizer
-    optimizer = torch.optim.LBFGS(stages['opt'], **stages['lbfgs'])
-    if(stages['lbfgs']['tolerance_change'] > 1.):
-        print((f"WARNING: You are setting learning rate to {stages['lbfgs']['tolerance_change']} > 1."))
+    optimizer = torch.optim.LBFGS(stages['opt'], **stages['optimizer'])
+    if(stages['optimizer']['tolerance_change'] > 1.):
+        print((f"WARNING: You are setting learning rate to {stages['optimizer']['tolerance_change']} > 1."))
     
     # Global counter (inside closure for lbgs, do not seem to be able to select it internally to optmizer) and other parameters
     cntr = 0
@@ -105,7 +104,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
     
     # define closure
     def closure(backwards=True):
-        # reset grads
+        # reset grads (only for opts params)
         optimizer.zero_grad()
         
         loss = 0.
@@ -135,7 +134,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             # TODO: batch this as well ?
             s2m_loss = 0.
             m2s_loss = 0.
-            for bone in GT_BONES:
+            for bone in stages['bones']:
                 # Get skel mesh
                 bone_meshes = segment_skel_mesh(output, skel_layer, bone, device)
                 s2m_dist,m2s_dist, _, _ = py3d_point_mesh_face_distance(
@@ -166,7 +165,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             # TODO: batch this as well ?
             p2v_loss = 0.
             v2p_loss = 0.
-            for bone in GT_BONES:
+            for bone in stages['bones']:
                 # Get skel mesh
                 
                 v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
@@ -205,7 +204,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             s2m_loss = 0.
             m2s_loss = 0.
             
-            for bone in GT_BONES:
+            for bone in stages['bones']:
                 skel_meshes = Meshes(
                     verts=output.skel_verts,
                     faces=skel_layer.skel_f.unsqueeze(0).expand(output.skel_verts.shape[0],-1,3))
@@ -294,6 +293,3 @@ def segment_skel_mesh(output, skel_model, bone, device):
     return skel_mesh.submeshes(
         face_indices=SKEL_BONE_SEG[bone]['mask_f'].unsqueeze(0).expand(
             output.skel_verts.shape[0],SKEL_BONE_SEG[bone]['mask_f'].shape[0]).to(device))
-
-def get_optimizer():
-    return

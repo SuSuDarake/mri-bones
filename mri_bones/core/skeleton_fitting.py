@@ -94,38 +94,29 @@ class skeletonFitting(object):
         permissible_types = all_stages.keys()
         assert optim_type in permissible_types, f' {optim_type} Optimization is not supported, choose between {permissible_types}'
 
-        # Set optim params
-        to_params = lambda x: x.float().to(self._device).to(self._dtype).requires_grad_(True)
-        
-        # TODO: I'm still not sure it's 100% safe to grad everything and that's it (controll it entirely from  fitting stages)
-        if(optim_type == "optim_JointsDisplacement"):
-            skel_opt.dJ = to_params(skel_opt.dJ)
-            
-        if(optim_type == "optim_JointsDisplacement_Poses_Betas"):
-            skel_opt.poses = to_params(skel_opt.poses)
-            skel_opt.betas = to_params(skel_opt.betas)
-            skel_opt.dJ = to_params(skel_opt.dJ)
-            
-        if(optim_type == "Hierarchical_optim_JointsDisplacement_Poses_Betas"):
-            skel_opt.poses = to_params(skel_opt.poses)
-            skel_opt.betas = to_params(skel_opt.betas)
-            skel_opt.dJ = to_params(skel_opt.dJ)
+        # Set optim params        
+        # TODO: I'm still not sure it's 100% safe to grad everything and that's it (controll it entirely from  fitting stages), we are grad zeroeing so it is safe for all the optims 'envisagés' for now
+        skel_opt = skel_opt.to_param()
         
         # Get stages and launch optim
         stages = get_fitting_stages(**skel_opt, debug=self._debug)[optim_type]
-        final_results_list = optim_func(stages = stages,
-                                        skel_opt=skel_opt, 
-                                        skel_layer=self._skel_layer,
-                                        gt_bones_batch_dict=gt_bones_batch_list,
-                                        watch_job=self._watch_job,
-                                        visualize=self._visualize,
-                                        device=self._device,
-                                        debug=self._debug,)
+        for stage in stages:
+            print(f" current stage {stage['id']} ")
+            # Save config to origin path
+            
+            final_results_list = optim_func(stages = stage,
+                                            skel_opt=skel_opt, 
+                                            skel_layer=self._skel_layer,
+                                            gt_bones_batch_dict=gt_bones_batch_list,
+                                            watch_job=self._watch_job,
+                                            visualize=self._visualize,
+                                            device=self._device,
+                                            debug=self._debug,)
+            
+            # Save output parameters to respective files
+            self.save_results(final_results_list=final_results_list, id=stage['id'])
         
-        # Save output parameters to respective files
-        #self.save_results(final_results_list=final_results_list)
-        
-    def save_results(self, final_results_list):
+    def save_results(self, final_results_list, id):
         # TODO: print and save results
         paths_list = self.get_optim_results_out_path_list()
         final_results_list[0].save_dispatch(paths_list)

@@ -27,7 +27,7 @@ from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job
 
 
-def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, batch_size, start_from, watch_job, device='cpu'):
+def main(dataset_path, sequence_id, output_folder, optim_config, description, threads, debug, gender, batch_size, start_from, watch_job, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
@@ -36,7 +36,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     process_batch = []
     if(args.sequence_id == "all"):
         # Parse entire datase
-        for gender in ['female']:#, 'male']:
+        for gender in ['female', 'male']:
             list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
             full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
@@ -56,15 +56,15 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     #-------------------------------------------------------------------------------------------
     # The last skeInf object is used only through static methods
     print("#########")
-    print(f"Processing {len(full_list)} registrations")
+    print(f"Processing {len(full_list)} registrations from parth {dataset_path}")
     print("#########")
     # Batch optimization
     for batch in process_batch[start_id:]:
+        print()
         print(f"Running batch {batch}")
+        print()
         skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=True)
-        #skel_fit.fit_skel_bones(optim_type='optim_JointsDisplacement')
-        skel_fit.fit_skel_bones(optim_type='optim_JointsDisplacement_Poses_Betas')
-        
+        skel_fit.fit_skel_bones(optim_type=optim_config)        
         
     
     return None
@@ -82,6 +82,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
+    parser.add_argument("--optim_config", "-oc", type=str, default='optim_JointsDisplacement_Poses_Betas', required=False)
     parser.add_argument("--description", "-d", type=str, default="", required=False,
                         help="Optional description to add to the output file.")
     parser.add_argument('-g', '--gender', help='Gender of the subject to infer', required=True, choices=['female', 'male','None'], )

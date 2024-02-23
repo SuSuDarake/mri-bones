@@ -26,22 +26,25 @@ import numpy as np
 import os
 
 
-
-#==========================================================================
-# Mono stage for now
-# Conformant with pack dataclass
-def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_scale=None, debug=False):
-    fitting_stages = {
-        "optim_JointsDisplacement":
-            {
-                'lbfgs':
-                {
+#=========================================================================
+# All lbfgs
+default_optimizer= {
                     'lr':5e-1,
                     'max_iter': 1000 if 'FASTER_OPT' not in os.environ else 10,
                     'line_search_fn': 'strong_wolfe',
                     'tolerance_change': 1e-8 if 'FASTER_OPT' not in os.environ else 1.,
-                },
+                }
+#==========================================================================
+# Mono stage for now
+# Conformant with pack dataclass
+def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_scale=None, debug=False, **kwargs):
+    fitting_stages = {
+        "optim_JointsDisplacement":
+            [{
+                'id': 0,
+                'optimizer': default_optimizer,
                 'num_steps': 1,
+                'bones': ['Pelvis'],
                 'weights':
                 {
                     'w_s2m_full':0.0,
@@ -57,17 +60,34 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
                 'rho_m2s': 0.01,
                 'rho_p2p': 0.01,
                 'opt': [dJ, ]
-            },
-        "optim_JointsDisplacement_Poses_Betas":
-            {
-                'lbfgs':
+            },{
+                'id': 1,
+                'optimizer': default_optimizer,
+                'num_steps': 1,
+                'bones': ['Humerus', "Radius-Ulna"],
+                'weights':
                 {
-                    'lr':5e-1,
-                    'max_iter': 1000 if 'FASTER_OPT' not in os.environ else 10,
-                    'line_search_fn': 'strong_wolfe',
-                    'tolerance_change': 1e-8 if 'FASTER_OPT' not in os.environ else 1.,
+                    'w_s2m_full':0.0,
+                    'w_m2s_full': 0.0,
+
+                    'w_s2m_per_part': 0.0,
+                    'w_m2s_per_part': 0.0,
+
+                    'w_p2v_per_part': 5.0,
+                    'w_v2p_per_part': 0.0,
                 },
-                'num_steps': 2,
+                'rho_s2m': 0.01,
+                'rho_m2s': 0.01,
+                'rho_p2p': 0.01,
+                'opt': [dJ, ]
+            },]
+            ,
+        "optim_JointsDisplacement_Poses_Betas":
+            [{
+                'id': 0,
+                'optimizer': default_optimizer,
+                'num_steps': 1, # change this (num _steps)? no do another thing
+                'bones': ['Humerus', "Radius-Ulna", "Pelvis", "Tibia-Fibula", "Femur"],
                 'weights':
                 {
                     'w_s2m_full':0.0,
@@ -83,7 +103,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
                 'rho_m2s': 0.01,
                 'rho_p2p': 0.01,
                 'opt': [dJ, poses, betas,]
-            }
+            }],
     }
     return fitting_stages
 
@@ -118,6 +138,16 @@ class param_pack(Mapping):
             # This check is to avoid fields annotated with other types than torch.tensor
             if getattr(self, field.name) is not None:
                 setattr(cls, field.name, getattr(self, field.name).detach().cpu().numpy())
+        return cls
+    
+    def to_param(self, device='cuda', dtype=torch.float32):
+        to_params = lambda x: x.float().to(device).to(dtype).requires_grad_(True)
+        cls = param_pack()
+        cls_fields: Tuple[Field, ...] = fields(self.__class__)
+        for field in cls_fields:
+            # This check is to avoid fields annotated with other types than torch.tensor
+            if getattr(self, field.name) is not None:
+                setattr(cls, field.name, to_params(getattr(self, field.name)))
         return cls
                 
     def save(self, filename):
