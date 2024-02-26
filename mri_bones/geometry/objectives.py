@@ -257,6 +257,11 @@ def chamfer_distance(
 
     return cham_x, cham_y, cham_norm_x, cham_norm_y, dist_x, dist_y
 
+
+#===============================================================
+# Priors, robustness and regularizers
+
+
 # German macclure function
 # GMoF from PROX
 class GMoF(nn.Module):
@@ -285,3 +290,13 @@ class GMoF_unscaled(nn.Module):
         dist = torch.div(squared_res, squared_res + self.rho ** 2)
         return dist
 
+def poseprior_obj(prior_pose, model_pose_opt, pose_weights=None):
+    # first 3 parameters are global rotation! <-- NOT ANYMORE
+    if pose_weights is None:
+        return (model_pose_opt - prior_pose).pow(2).sum()
+    else:
+        return (pose_weights * (model_pose_opt - prior_pose)).pow(2).sum()
+
+
+def auto_regularizer(betas_opt):
+    return betas_opt.pow(2).sum()
