@@ -32,7 +32,7 @@ default_optimizer= {
                     'lr':5e-1,
                     'max_iter': 1000 if 'FASTER_OPT' not in os.environ else 10,
                     'line_search_fn': 'strong_wolfe',
-                    'tolerance_change': 1e-8 if 'FASTER_OPT' not in os.environ else 1.,
+                    'tolerance_change': 1e-6 if 'FASTER_OPT' not in os.environ else 1.,
                 }
 #==========================================================================
 # Mono stage for now
@@ -111,14 +111,11 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
 #==========================================================================
 # Generic data class for optim packs
 # Force rechecking by not implementing it generically!
-@dataclass
-class param_pack(Mapping):
-    dJ: torch.tensor = None
-    poses: torch.tensor = None
-    betas: torch.tensor = None
-    trans: torch.tensor = None
-    per_bone_scale: torch.tensor = None
-    
+@dataclass 
+class generic_pack(Mapping):
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+        
     def __getitem__(self, x):
         return self.__dict__[x]
 
@@ -128,17 +125,45 @@ class param_pack(Mapping):
     def __len__(self):
         return len(self.__dict__)
     
-    def batch_size(self,):
-        return self.dJ.shape[0]
-    
     def detach(self,):
-        cls = param_pack()
+        cls = type(self)()
         cls_fields: Tuple[Field, ...] = fields(self.__class__)
         for field in cls_fields:
             # This check is to avoid fields annotated with other types than torch.tensor
             if getattr(self, field.name) is not None:
                 setattr(cls, field.name, getattr(self, field.name).detach().cpu().numpy())
         return cls
+    
+    def save(self, filename):
+        np.savez(filename, **asdict(self))
+        
+    def save_as_pkl(self, filename):
+        import pickle
+        with open(filename, 'wb') as handle:
+            pickle.dump(handle, **asdict(self), protocol=pickle.HIGHEST_PROTOCOL)
+            
+    def save_dispatch(self, filenames):
+        cls = self.detach()
+        assert cls.batch_size() == len(filenames)
+        for bidx, fn in zip(range(cls.batch_size()), filenames):
+            cls_ = param_pack()
+            cls_fields: Tuple[Field, ...] = fields(cls.__class__)
+            for field in cls_fields:
+                if getattr(self, field.name) is not None:
+                    setattr(cls_, field.name, getattr(cls, field.name)[bidx])
+            cls.save(fn)
+
+
+@dataclass
+class param_pack(generic_pack):
+    dJ: torch.tensor = None
+    poses: torch.tensor = None
+    betas: torch.tensor = None
+    trans: torch.tensor = None
+    per_bone_scale: torch.tensor = None
+        
+    def batch_size(self,):
+        return self.dJ.shape[0]
     
     def to_param(self, device='cuda', dtype=torch.float32):
         to_params = lambda x: x.float().to(device).to(dtype).requires_grad_(True)
@@ -149,36 +174,16 @@ class param_pack(Mapping):
             if getattr(self, field.name) is not None:
                 setattr(cls, field.name, to_params(getattr(self, field.name)))
         return cls
-                
-    def save(self, filename):
-        np.savez(filename, **asdict(self))
-        
-    def save_dispatch(self, filenames):
-        cls = self.detach()
-        assert cls.batch_size() == len(filenames)
-        for bidx, fn in zip(range(cls.batch_size()), filenames):
-            cls.dJ = cls.dJ[bidx] if cls.dJ is not None else None
-            cls.poses = cls.poses[bidx] if cls.poses is not None else None
-            cls.betas = cls.betas[bidx] if cls.betas is not None else None
-            cls.trans = cls.trans[bidx] if cls.trans is not None else None
-            cls.per_bone_scale = cls.per_bone_scale[bidx] if cls.per_bone_scale is not None else None
-        cls.save(fn)
         
 @dataclass
-class results_pack(param_pack):
-    def __init__(self, **kwargs):
-        self.__dict__.update(kwargs)
-    
-    def save_dispatch(self, filenames):
-        cls = self.detach()
-        assert cls.batch_size() == len(filenames)
-        for bidx, fn in zip(range(cls.batch_size()), filenames):
-            cls.v2p_dist = cls.dJ[bidx] if cls.dJ is not None else None
-            cls.p2v_dist = cls.poses[bidx] if cls.poses is not None else None
-            cls.s2m_dist = cls.betas[bidx] if cls.betas is not None else None
-            cls.m2s_dist = cls.trans[bidx] if cls.trans is not None else None
-            cls.per_bone_scale = cls.per_bone_scale[bidx] if cls.per_bone_scale is not None else None
-        cls.save(fn)
+class results_pack(generic_pack):
+    v2p_dist: torch.tensor = None
+    p2v_dist: torch.tensor = None
+    s2m_dist: torch.tensor = None
+    m2s_dist: torch.tensor = None
+
+    def batch_size(self,):
+        return self.v2p_dist.shape[0]
                 
 
 

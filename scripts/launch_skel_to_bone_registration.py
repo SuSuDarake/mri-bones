@@ -82,7 +82,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
-    parser.add_argument("--optim_config", "-oc", type=str, default='optim_JointsDisplacement_Poses_Betas', required=False)
+    parser.add_argument("--optim_config", "-oc", type=str, default='optim_JointsDisplacement', required=False)
     parser.add_argument("--description", "-d", type=str, default="", required=False,
                         help="Optional description to add to the output file.")
     parser.add_argument('-g', '--gender', help='Gender of the subject to infer', required=True, choices=['female', 'male','None'], )

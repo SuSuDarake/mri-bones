@@ -21,7 +21,7 @@ from tqdm import trange
 import pandas as pd
 import torch.nn.functional as F
 from pytorch3d.structures import Meshes, Pointclouds
-
+import json
 
 from mri_bones.utils.process_geom import open_pcd_from_path_batch, merge_pointclouds_from_paths, rudim_pointcloud
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, skel_joints_name
@@ -61,29 +61,18 @@ class skeletonFitting(object):
         # Manage folders
         self.make_dirs()
         
-    @staticmethod
-    def optim_skel(skel_parameters, gt_pcds, optim_config):
-        return
-    
-    @staticmethod
-    def optim_JointsDisplacement(skel_parameters, gt_pcds, optim_config):
-        return
-    
-    @staticmethod
-    def optim_rigid(skel_parameters, gt_pcds, optim_config):
-        return
     
     #@exception_handle 
     def fit_skel_bones(self, optim_type: str):
         # Prepare data
-        
+        self._optim_type = optim_type
         # prepare non-optimzable/init skel params/ joint distances
         skel_sequences = [np.load(os.path.join(self.get_skel_out_path(i), "skel_seq.pkl"), allow_pickle=True) for i in range(self._batch_size)]
         skel_opt = param_pack(
             poses= torch.tensor(np.concatenate([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
             betas= torch.tensor(np.concatenate([skel_sequence['betas'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
             trans= torch.tensor(np.concatenate([skel_sequence['trans'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
-            dJ= torch.tensor(np.concatenate([np.zeros((self._batch_size, 24, 3)) for skel_sequence in skel_sequences]), device=self._device, requires_grad=False, dtype=self._dtype).reshape(self._batch_size, 24, 3)
+            dJ= torch.tensor(np.zeros((self._batch_size, 24, 3)), device=self._device, requires_grad=False, dtype=self._dtype).reshape(self._batch_size, 24, 3)
         )
         
         # Prepare batch GT
@@ -99,9 +88,9 @@ class skeletonFitting(object):
         skel_opt = skel_opt.to_param()
         
         # Get stages and launch optim
-        stages = get_fitting_stages(**skel_opt, debug=self._debug)[optim_type]
-        for stage in stages:
-            print(f" current stage {stage['id']} ")
+        self._stages = get_fitting_stages(**skel_opt, debug=self._debug)[optim_type]
+        for stage in self._stages:
+            print(f"Current stage {stage['id']} ")
             # Save config to origin path
             
             final_results_list = optim_func(stages = stage,
@@ -113,13 +102,28 @@ class skeletonFitting(object):
                                             device=self._device,
                                             debug=self._debug,)
             
-            # Save output parameters to respective files
-            self.save_results(final_results_list=final_results_list, id=stage['id'])
+        # Save output parameters to respective files
+        self.save_results(final_results_dict=final_results_list[-1], id=stage['id'])
         
-    def save_results(self, final_results_list, id):
-        # TODO: print and save results
-        paths_list = self.get_optim_results_out_path_list()
-        final_results_list[0].save_dispatch(paths_list)
+    def eval_optim():
+        return
+        
+    def save_results(self, final_results_dict,id):
+        # Create directories
+        for folder in self.get_optim_results_out_dir_list():
+            os.makedirs(folder, exist_ok=True)
+        # Final results is 3 params pack
+        # first and finla results and skel opt params
+        for key in final_results_dict:    
+            paths_list = self.get_optim_results_out_path_list(key=key, id=id)         
+            final_results_dict[key].save_dispatch(paths_list)
+        
+        # Save config
+        for i in range(self._batch_size):
+            new_d = {k: self._stages[i][k] for k in set(list(self._stages[i].keys())) if k != "opt"}
+            with open(os.path.join(self.get_optim_results_out_dir(batch_idx=i), 'config.txt'), 'w') as file:
+                file.write(json.dumps(new_d))
+        # Save skel mesh ?
         
     def check_paths(self,):
         return all([os.path.exists(os.path.join(self._dataset_path, job.gender, job.sequence_id)) for job in self._batch])
@@ -130,10 +134,7 @@ class skeletonFitting(object):
             os.makedirs(os.path.join(self._output_folder, job.gender, f"{job.sequence_id}"), exist_ok=True)
             os.makedirs(self.get_osso_out_path(i), exist_ok=True)
             os.makedirs(self.get_skel_out_path(i), exist_ok=True)
-            os.makedirs(self.get_results_out_path(i), exist_ok=True)
-        
-        
-        
+            os.makedirs(self.get_results_out_path(i), exist_ok=True)       
             
     #=========================================================================================
     # Load batch data
@@ -169,8 +170,15 @@ class skeletonFitting(object):
     def get_results_out_path(self, batch_idx)-> str:
         return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", "results")
     
-    def get_optim_results_out_path_list(self,)-> str:
-        return [os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", "results", "optim_params.npz") for batch_idx in range(self._batch_size)]
+    def get_optim_results_out_path_list(self, key, id=0)-> str:
+        return [os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", f"results_{self._optim_type}", f"{key}_{id}.npz") for batch_idx in range(self._batch_size)]
+    
+    def get_optim_results_out_dir_list(self,)-> str:
+        return [os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", f"results_{self._optim_type}") for batch_idx in range(self._batch_size)]
+    
+    def get_optim_results_out_dir(self,batch_idx)-> str:
+        return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", f"results_{self._optim_type}") 
+    
     
     def get_log_path(self,)-> str:
         return os.path.join(self._output_folder, 'log.txt')

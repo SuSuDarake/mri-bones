@@ -112,7 +112,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
         
         # https://docs.python.org/3/reference/simple_stmts.html#grammar-token-nonlocal_stmt
         nonlocal cntr
-        nonlocal first_iter_results
+        #nonlocal first_iter_results
         cntr = cntr + 1
         
         # TODO: generic way to pass params to optimizer
@@ -174,8 +174,8 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 if(debug):                        
                     loss_str += ', p2v_dist(mean)_for_{}: {:.6f}'.format(bone, p2v_dist.mean().item())
 
-                p2v_loss += weights['w_p2v_per_part'] * p2v_dist.sum() if ('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.) else 0.
-                v2p_loss += weights['w_v2p_per_part'] * v2p_dist.sum() if ('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.) else 0.
+                p2v_loss += weights['w_p2v_per_part'] * p2v_dist_sqr.sum() if ('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.) else 0.
+                v2p_loss += weights['w_v2p_per_part'] * v2p_dist_sqr.sum() if ('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.) else 0.
                 
                 # Debug points viz
                 if(debug):
@@ -183,9 +183,9 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                     mv.create_pointcloud(points=gt_bones_batch_dict[bone].points_padded()[watch_job].cpu().numpy(), color=(0.,0.,1.), radius=0.002, pcd_name='debug bon')
                 
             # Save first iteration for comparison
-            if(cntr==1):
-                first_iter_results=results_pack(v2p_dist=v2p_dist.detach().cpu(), p2v_dist=p2v_dist.detach().cpu())
-                    
+            #if(cntr==1):
+            #    first_iter_results=results_pack(v2p_dist=v2p_dist.detach().cpu(), p2v_dist=p2v_dist.detach().cpu())
+                                    
             if(debug):
                 print("Optimized pack")
                 print(skel_opt)
@@ -238,7 +238,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 print(f"DEBUG: dJ norm: {torch.norm(skel_opt.dJ[watch_job], dim=1).flatten()}")
             
             
-            if(visualize and debug):
+            if(visualize):
                 # Uppdate skel mesh
                 mv.update_mesh(vertices=output.skel_verts[watch_job].clone().detach().cpu().numpy(), 
                             faces=skel_layer.skel_f.detach().cpu().numpy(), 
@@ -264,12 +264,6 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
         # Reset counter
         cntr = 0
         results_list[i]['skel_opt'] = skel_opt
-        results_list[i]['first_iter_results'] = first_iter_results
-        
-        # Evaluate last iteration
-        #optimizer.step(closure())
-        #results_list[i]['last_iter_results'] = first_iter_results
-        #print()
         
     if visualize:
         mv.close_viewer()
