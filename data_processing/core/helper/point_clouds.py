@@ -22,14 +22,47 @@ import os
 import natsort
 import pydicom as dicom
 import open3d as o3d
-
+from core.utils.data import normalize_image_uint8
 from os import path
 from core.utils.io import check_create_folders, log_print
+from sklearn.ensemble import IsolationForest
+import cv2
 
 # The listed subjects use as the per slice center the subjects position given by the dicom files
 # (while the others use as center the center of the array slice)
 females_using_dicom_center = ['IF1461', 'JKneu_', 'MS1454', 'PS1029'] #'UA131142'
 males_using_dicom_center = ['BE1481', 'GKF_DBneu_', 'GKF_TAneu', 'GKF_TJneu', 'HB1460', 'ME', 'TA1329'] #,'GM1150'
+
+def load_grayscale_images(folder_path):
+    images = []
+    image_paths = []
+    paths = glob.glob(os.path.join(folder_path, '*.png'))
+    beg_end_slices = paths[:10] + paths[-10:]
+    for filename in beg_end_slices:
+            image_path = os.path.join(folder_path, filename)
+            image = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+            image = cv2.resize(image, (224, 224))  # Resize to match model input size
+            #image = image.astype('float32') / 255.0  # Normalize pixel values
+            images.append(image)
+            image_paths.append(image_path)
+    return np.array(images), image_paths
+
+def find_noise_images(images):
+    clf = IsolationForest(contamination=0.025, random_state=42)  # Adjust contamination as needed
+    clf.fit(images.reshape(-1, 224 * 224))  # Reshape images for Isolation Forest
+    anomaly_scores = clf.decision_function(images.reshape(-1, 224 * 224))
+    return anomaly_scores
+
+def find_filepaths_noisy_mri(subject_path):
+    ALL_path = os.path.join(subject_path, 'ALL')
+    mri, mri_filepaths = load_grayscale_images(ALL_path)
+    anomaly_scores = find_noise_images(mri)
+    # Identify potential noise images
+    threshold = -0.05 #np.percentile(anomaly_scores, 5)  # Adjust threshold as needed
+    noise_indices = np.where(anomaly_scores < threshold)[0]
+    noise_filepaths = [mri_filepaths[index] for index in noise_indices]
+    return noise_filepaths, [index for index in noise_indices]
+
 
 def plot_folder(subject_path, save_path=None, bone=False):
     # load mri_labels.json
@@ -101,21 +134,13 @@ def plot_labeled_mris(data, save_path=None, bone=False):
         plt.close()
 
 
-def plot_pc(plotter, pc_array, color=None, plot=True, label=None):
-
-    
-    if label != 'BODY_CONTOUR':
-
-        pct = trimesh.PointCloud(pc_array, colors=color_n)
-        plotter.add_geometry(pct)
-    if False:
-        cloud = pv.PolyData(pc_array)
-        if color is None:
-            cloud['point_color'] = cloud.points[:, 2]  # just use z coordinate
-        else :
-            cloud['point_color'] = color # just use z coordinate
-        plotter.add_mesh(cloud, scalars='point_color', cmap='jet')
-        plotter.show(title='a', auto_close=False)
+def plot_pc(plotter, pc_array, color=None):
+    cloud = pv.PolyData(pc_array)
+    if color is None:
+        cloud['point_color'] = cloud.points[:, 2]  # just use z coordinate
+    else :
+        cloud['point_color'] = color # just use z coordinate
+    plotter.add_mesh(cloud, scalars='point_color', cmap='jet')
 
 def get_vertex_idx_to_body_part_idx_mapping(smpl_vert_segmentation_path: str = ""):
     try:
@@ -239,8 +264,8 @@ def arr2pc(arr, resolution, center):
     pc_list = []
     values_list = []
     # needs one resolution and one center per mri slice
-    assert arr.shape[-1] == resolution.shape[0]
-    assert arr.shape[-1] == center.shape[0]
+    assert arr.shape[-1] == resolution.shape[0], f"{print(arr.shape[-1])} does not match {print(resolution.shape[0])}"
+    assert arr.shape[-1] == center.shape[0], f"{arr.shape[-1]} does not match {center.shape[0]}"
 
     # import ipdb; ipdb.set_trace()
     center_xy = copy.copy(center)
@@ -278,7 +303,6 @@ def arr2pc(arr, resolution, center):
     return pc, values
 
 
-
 def get_dicom_resolution_center(directory, filepattern="P_*", centering_method='center_on_array'):
     """ Reads a DICOM Series files in the given directory.
     Only filesnames matching filepattern will be considered"""
@@ -297,7 +321,15 @@ def get_dicom_resolution_center(directory, filepattern="P_*", centering_method='
     resolution = np.zeros((len(lstFilesDCM), 3))
     center = np.zeros((len(lstFilesDCM), 3))
     spacing = np.zeros((len(lstFilesDCM)))
+
+    #idx_to_remove = []
     for i, file in enumerate(lstFilesDCM):
+        # to ignore empty slices in beginning
+        #file_bc = file.replace('/dcm/','/BODY_CONTOUR/').replace('.dcm','.png')
+        #bc = np.array(Image.open(file_bc))
+        #if bc.sum() == 0 and i < 10:
+        #    idx_to_remove.append(i)
+        #    continue
         # TODO: inspect if there is a source fix to InvalidDicom Errors
         ds = dicom.read_file(file, force=True)
         # source: https://stackoverflow.com/questions/44492420/pydicom-dataset-object-has-no-attribute-transfersyntaxuid
@@ -314,8 +346,11 @@ def get_dicom_resolution_center(directory, filepattern="P_*", centering_method='
         center[i, 2] = 0  # z mri coordinate is the slice index
         spacing[i] = float(ds.SpacingBetweenSlices) / 1000
 
-    return resolution, center, spacing
+    #resolution = np.array([f for i, f in enumerate(resolution) if i not in idx_to_remove])
+    #center = np.array([f for i, f in enumerate(center) if i not in idx_to_remove])
+    #spacing = np.array([f for i, f in enumerate(spacing) if i not in idx_to_remove])
 
+    return resolution, center, spacing
 
 def slice2pc(slice, resolution, center):
     arr = slice[:, :, None]
@@ -384,13 +419,19 @@ def get_subject_dicom_resolution_center(subject_path, seg_name='dcm'):
     res, center, _ = get_dicom_resolution_center(dcm_folder, filepattern="*.dcm", centering_method='center_on_array')
     return res, center
 
-def get_subject_dicom_resolution_center_offset_corrected(subject_path, seg_name='dcm'):
+def get_subject_dicom_resolution_center_offset_corrected(subject_path, idx_to_rem=None, seg_name='dcm'):
     arr, _ = get_subject_seg_array(subject_path, seg_name='BODY_CONTOUR')
+    n_dcms = arr.shape[-1]#len(glob.glob(path.join(dcm_path, '*.dcm')))
     # valid idxs
     invalid_idxs = np.where(np.sum(arr, axis=(0, 1)) == 0)[0]
-    invalid_idxs = []
     dcm_path = get_subject_seg_folder(subject_path, seg_name)
     res, center, spacing = get_dicom_resolution_center(dcm_path, filepattern="*.dcm", centering_method='center_on_array')
+
+    res = np.array([f for i, f in enumerate(res) if i not in idx_to_rem])
+    center = np.array([f for i, f in enumerate(center) if i not in idx_to_rem])
+    spacing = np.array([f for i, f in enumerate(spacing) if i not in idx_to_rem])
+    n_dcms = n_dcms - len(idx_to_rem)
+
     # correction
     pc_path = path.join(subject_path, 'pc', 'BODY_CONTOUR_pc.ply')
     out_pc_file = path.join(subject_path, 'pc', 'BODY_CONTOUR_pc_corrected.ply')
@@ -400,7 +441,6 @@ def get_subject_dicom_resolution_center_offset_corrected(subject_path, seg_name=
     if not dcm_exists:
         log_print(f"DCM folder for subject {sid} does not exist. Skipping.")
         return
-    n_dcms = len(glob.glob(path.join(dcm_path, '*.dcm')))
     pcd_offset_all, _, _, _ = compute_offsets(sid, pc_path, out_pc_file, n_dcms, invalid_idxs)
     center_with_offset = compute_center_with_offset(pcd_offset_all, res, center)
     return res, center_with_offset
@@ -459,13 +499,13 @@ def compute_offsets(
     for i, point in enumerate(np.array(pcd.points)):
         dist, vertex_idx = query.vertex(point)
         part = body_part_dict.get(vertex_idx, None)
-        if part not in ['hips', 'spine', 'spine1', 'spine2']:
-            continue
+        #if part not in ['hips', 'spine', 'spine1', 'spine2']:
+        #continue
         if dist < 0.03:
             continue
         else:
             bad_pts_idx.append(i)
-            print(f"Distance between point {point} and vertex {vertex_idx} is {dist * 100} cm")
+            #print(f"Distance between point {point} and vertex {vertex_idx} is {dist * 100} cm")
 
     good_idx = [i for i in range(len(np.array(pcd.points))) if i not in bad_pts_idx]
 
@@ -481,7 +521,7 @@ def compute_offsets(
     pcd.paint_uniform_color((0, 0, 1))
     # Create slices
     length = aabb.max_bound[2] - aabb.min_bound[2]
-    offset = 0.01 #0.01 #length / n_dcms  # 0.01
+    offset = 0.02 #0.01 #length / n_dcms  # 0.01
     old_bbx = None
     number_of_slices = int(length / offset)
     list_of_bad_slices = []
@@ -492,7 +532,7 @@ def compute_offsets(
     new_pcd = o3d.geometry.PointCloud()
     pcd_offset = np.array([0., 0., 0.])
     pcd_offset_all = []
-    print(f"SID: {sid}, Z-offset: {offset}, N_slices: {number_of_slices}")
+    print(f"SID: {sid}, Z-offset: {offset}, N_slices: {number_of_slices+2}")
 
     iter = int(length / offset)+2
     slices_all = []
@@ -526,7 +566,7 @@ def compute_offsets(
         if (old_bbx is not None):
             two_d_old = np.asarray(old_bbx.get_box_points())[[0, 1, 2, -1], :2]
             two_d_new = np.asarray(drawable_cropped_bbx.get_box_points())[[0, 1, 2, -1], :2]
-            if ((two_d_new == 0).all() or (two_d_old == 0).all()):
+            if ((two_d_new == 0).all()): #or (two_d_old == 0).all()):
                 if ('DEBUG' in os.environ and os.environ['DEBUG'] is not None):
                     print(f"Skipped {slices}")
                 number_of_valid_slices -= 1
@@ -612,7 +652,8 @@ def compute_offsets(
 
     # save point cloud
     #o3d.io.write_point_cloud(fixed_pointcloud, new_pcd)
-    # TODO: HACK/
+    # TODO: HACK
+    # with correct removal of empty and noisy images, code will skip this bit
     if len(pcd_offset_all) > n_dcms:
         diff = len(pcd_offset_all) - n_dcms
         print(f"WARNING: {diff} more offsets than expected")
@@ -623,11 +664,11 @@ def compute_offsets(
         diff = n_dcms - len(pcd_offset_all)
         print(f"WARNING: {diff} less offsets than expected")
         # add last offset diff times
-        for i in invalid_idxs:
-            if i < 50:
-                pcd_offset_all.append(pcd_offset_all[-1])
-            else:
-                pcd_offset_all.insert(0, pcd_offset_all[1])
+        #for i in invalid_idxs:
+        if i < 50:
+            pcd_offset_all.append(pcd_offset_all[-1])
+        else:
+            pcd_offset_all.insert(0, pcd_offset_all[1])
 
         if len(pcd_offset_all) < n_dcms:
             # probably there is a noisy slice ignored in original pc.
@@ -651,7 +692,7 @@ def display_inlier_outlier(cloud, ind):
 
 
 def slice_folder2numpy_array(im_list, img_files=None):
-    #import ipdb; ipdb.set_trace()
+    # import ipdb; ipdb.set_trace()
     valid_index = [im_list[i].shape[1]==im_list[0].shape[1] for i in range(len(im_list))]
     nb_valid = len(np.where(valid_index)[0])
     if nb_valid < len(im_list):
@@ -683,7 +724,7 @@ def get_subject_seg_folder(subject_path, seg_name):
     return path
 
 
-def get_subject_seg_images(subject_path, seg_name):
+def get_subject_seg_images(subject_path, seg_name, return_idx_rem):
     ''' Get the list of the segmented images of a specific subject as numpy arrray'''
     vol_folder = get_subject_seg_folder(subject_path, seg_name)
     assert os.path.exists(vol_folder), f'Folder {vol_folder} does not exist.'
@@ -698,16 +739,45 @@ def get_subject_seg_images(subject_path, seg_name):
 
     assert len(img_files) > 0, f'Not image found in folder {vol_folder}'
     im_list = []
-    for im_f in img_files:
+    idx_to_rem = []
+    for idx, im_f in enumerate(img_files):
         # print(f'Loading image from {os.path.join(vol_folder, im_f)}')
-        im_list.append(plt.imread(os.path.join(vol_folder, im_f))[..., np.newaxis])
-    return im_list, img_files
+        # ifnore images if empty
+        im = plt.imread(os.path.join(vol_folder, im_f))
+        im = im[..., np.newaxis]
+        im_list.append(im)
+
+    if return_idx_rem:
+        # remove idx list for BODY_CONTOUR when empty
+        vol_folder_fe = get_subject_seg_folder(subject_path, 'BODY_CONTOUR')
+        img_files_fe = [file for file in os.listdir(vol_folder) if file.endswith(".png")]
+        img_files_fe.sort()
+        for idx, im_f in enumerate(img_files_fe):
+            # print(f'Loading image from {os.path.join(vol_folder, im_f)}')
+            # ifnore images if empty
+            im = plt.imread(os.path.join(vol_folder_fe, im_f))
+            if np.sum(np.array(im)) == 0 and (idx < 10 or idx>90):
+                idx_to_rem.append(idx)
+                continue
+
+        # remove idx list for BODY_CONTOUR when noise
+        noise_filepaths, noise_idxs = find_filepaths_noisy_mri(subject_path)
+        print(f"Noisy images: {noise_filepaths}")
+        print(f"Empty images: {idx_to_rem}")
+        idx_to_rem = idx_to_rem + noise_idxs
+        if len(idx_to_rem) != 0:
+            img_files = [f for i, f in enumerate(img_files) if i not in idx_to_rem]
+            im_list = [f for i, f in enumerate(im_list) if i not in idx_to_rem]
+    return im_list, img_files, idx_to_rem
 
 
-def get_subject_seg_array(subject_path, seg_name):
-    im_list, img_files = get_subject_seg_images(subject_path, seg_name)  # list of all BODY_CONTOURS as np array
+def get_subject_seg_array(subject_path, seg_name, return_idx_rem=False):
+    im_list, img_files, idx_to_rem = get_subject_seg_images(subject_path, seg_name, return_idx_rem)  # list of all BODY_CONTOURS as np array
     array, img_files = slice_folder2numpy_array(im_list, img_files)  # concat all BODY_CONTOURS to get 3D array
-    return array, img_files
+    if return_idx_rem:
+        return array, img_files, idx_to_rem
+    else:
+        return array, img_files
 
 
 def get_subject_seg_all_array(subject_path):
@@ -738,26 +808,33 @@ def get_subject_dcm_all_array(subject_path, normalize=True):
     im_list = np.concatenate(im_list, axis=2) # feet to hands
     return im_list
 
-def slices_to_pc(subject_path, seg, offset_resolution, offset_center,label=False, with_offsets=False):
+def slices_to_pc(subject_path, seg, offset_resolution, offset_center, label=False, with_offsets=False):
     subject_name = os.path.basename(subject_path)
-    mri_contour_arr, img_files = get_subject_seg_array(subject_path, seg_name=seg)
     if with_offsets and seg=='BODY_CONTOUR':
-        resolution, center = get_subject_dicom_resolution_center_offset_corrected(subject_path)
-        offset_resolution,offset_center=resolution,center
-    elif with_offsets and seg in ['Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula','Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
-        
-        resolution, center = offset_resolution,offset_center
+        mri_contour_arr, img_files, idx_to_rem = get_subject_seg_array(subject_path, seg_name=seg, return_idx_rem=True)
+        resolution, center = get_subject_dicom_resolution_center_offset_corrected(subject_path, idx_to_rem)
+        offset_resolution, offset_center = resolution, center
+    elif with_offsets and seg in ['Femur', 'Humerus', 'Pelvis', 'Radius-Ulna', 'Teeth', 'Tibia-Fibula', 'Femur_CONTOUR',
+                                  'Humerus_CONTOUR', 'Pelvis_CONTOUR', 'Radius-Ulna_CONTOUR', 'Teeth_CONTOUR',
+                                  'Tibia-Fibula_CONTOUR']:
+        mri_contour_arr, img_files, idx_to_rem = get_subject_seg_array(subject_path, seg_name=seg, return_idx_rem=True)
+        resolution, center = offset_resolution, offset_center
     else:
+        mri_contour_arr, img_files = get_subject_seg_array(subject_path, seg_name=seg, return_idx_rem=False)
         resolution, center = get_subject_dicom_resolution_center(subject_path)
-        
     if label:
         pc, labeled_images = arr2pc_labeled(mri_contour_arr, resolution, center, img_files, subject_path)
         assert pc.shape[0] > 0, f"Empty pc for {subject_name}"
         return pc, labeled_images, None, None
     else:
+        # res and center is always from BODY_CONTOUR
+        # mri_contour_arr is computed for AT, VAT, LT, BODY_CONTOUR etc.
+        assert mri_contour_arr.shape[-1] == resolution.shape[
+            0], f"{mri_contour_arr.shape[-1]} does not match {resolution.shape[0]} for seg {seg}"
+        assert mri_contour_arr.shape[-1] == center.shape[0], f"{mri_contour_arr.shape[-1]} does not match {center.shape[0]}"
         pc, values = arr2pc(mri_contour_arr, resolution, center)
-        #assert pc.shape[0] > 0, f"Empty pc for {subject_name}"
-        return pc, values,offset_resolution, offset_center
+        # assert pc.shape[0] > 0, f"Empty pc for {subject_name}"
+        return pc, values, offset_resolution, offset_center
 
 
 def filter_contour_pc(pts):
@@ -780,7 +857,7 @@ def filter_contour_pc(pts):
 
 
 def generate_pcs(subject_path, palette, display=False, label=False, with_offsets=False):
-    
+
     pv.global_theme.axes.show = True
     if display:
         plotter = pv.Plotter()
@@ -806,8 +883,8 @@ def generate_pcs(subject_path, palette, display=False, label=False, with_offsets
             pc_path = os.path.join(pc_folder, f'{seg}_pc.ply')
 
         pts, values, offset_resolution, offset_center= slices_to_pc(subject_path, seg, offset_resolution, offset_center, with_offsets=with_offsets)
-        
-        if seg == 'BODY_CONTOUR':
+
+        if seg == 'BODY_CONTOUR' and with_offsets==False:
             valid_idx = filter_contour_pc(pts)
             if not len(valid_idx[0]) == values.shape[0]:
                 print(f"WARNING: {len(valid_idx[0])} points were filtered from the point cloud")
@@ -818,14 +895,14 @@ def generate_pcs(subject_path, palette, display=False, label=False, with_offsets
                 color=palette[seg]['value']
             elif seg in ['Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
                 color=palette[seg.replace('_CONTOUR','')]['value']
-            
+
             else:
                 color=[125,125,125]
             color.append(1.0)
             if len(color)>4:
                 color.pop(-1)
             color=np.array(color)
-            
+
             n_points=pts.shape[0]
             color_n = np.tile(color,(n_points,1))
             if seg in ['Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
@@ -839,25 +916,25 @@ def generate_pcs(subject_path, palette, display=False, label=False, with_offsets
             # Mesh(pts).show()
             if not label:
                 print(f'Saving point cloud as {pc_path}')
-                
+
                 pct = trimesh.PointCloud(pts,colors=color_n)
                 pct.export(pc_path)
                 #Mesh(pts).write_ply(pc_path)
 
     pts_all_bones = np.vstack(pts_all_bones)
     colors_all_bones = np.vstack(colors_all_bones)
-        
+
 
     pct_bones = trimesh.PointCloud(pts_all_bones, colors=colors_all_bones)
     if with_offsets:
         pct_bones.export(os.path.join(pc_folder, 'BONES_CONTOUR_pc_corrected.ply'))
     else:
         pct_bones.export(os.path.join(pc_folder, 'BONES_CONTOUR_pc.ply'))
-    
+
 
     pts_all = np.vstack(pts_all)
     colors_all = np.vstack(colors_all)
-        
+
 
     pct = trimesh.PointCloud(pts_all, colors=colors_all)
 
