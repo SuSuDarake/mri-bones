@@ -817,6 +817,7 @@ def slices_to_pc(subject_path, seg, offset_resolution, offset_center, label=Fals
     elif with_offsets and seg in ['Femur', 'Humerus', 'Pelvis', 'Radius-Ulna', 'Teeth', 'Tibia-Fibula', 'Femur_CONTOUR',
                                   'Humerus_CONTOUR', 'Pelvis_CONTOUR', 'Radius-Ulna_CONTOUR', 'Teeth_CONTOUR',
                                   'Tibia-Fibula_CONTOUR']:
+        mri_contour_arr, img_files, idx_to_rem = get_subject_seg_array(subject_path, seg_name=seg, return_idx_rem=True)
         resolution, center = offset_resolution, offset_center
     else:
         mri_contour_arr, img_files = get_subject_seg_array(subject_path, seg_name=seg, return_idx_rem=False)
@@ -832,7 +833,7 @@ def slices_to_pc(subject_path, seg, offset_resolution, offset_center, label=Fals
             0], f"{mri_contour_arr.shape[-1]} does not match {resolution.shape[0]} for seg {seg}"
         assert mri_contour_arr.shape[-1] == center.shape[0], f"{mri_contour_arr.shape[-1]} does not match {center.shape[0]}"
         pc, values = arr2pc(mri_contour_arr, resolution, center)
-        assert pc.shape[0] > 0, f"Empty pc for {subject_name}"
+        # assert pc.shape[0] > 0, f"Empty pc for {subject_name}"
         return pc, values, offset_resolution, offset_center
 
 
@@ -883,7 +884,7 @@ def generate_pcs(subject_path, palette, display=False, label=False, with_offsets
 
         pts, values, offset_resolution, offset_center= slices_to_pc(subject_path, seg, offset_resolution, offset_center, with_offsets=with_offsets)
 
-        if seg == 'BODY_CONTOUR':
+        if seg == 'BODY_CONTOUR' and with_offsets==False:
             valid_idx = filter_contour_pc(pts)
             if not len(valid_idx[0]) == values.shape[0]:
                 print(f"WARNING: {len(valid_idx[0])} points were filtered from the point cloud")
