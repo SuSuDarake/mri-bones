@@ -13,9 +13,9 @@
 # limitations under the License.
 
 from mri_bones.core.meshviewer import MeshViewer
-from mri_bones.utils.bones import colour_bones,bone_to_bone_correspondances,skel_joints_name
+from mri_bones.utils.bones import colour_bones,bone_to_bone_correspondances,skel_joints_name,bone_to_joint_id_correspondances
 from mri_bones.core.fitting_stages import get_fitting_stages, param_pack ,results_pack
-from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance, GMoF
+from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance, GMoF, auto_regularizer
 from mri_bones.utils.misc import profile_each_line
 
 import warnings
@@ -26,19 +26,34 @@ from pytorch3d.structures import Meshes, Pointclouds
 
 # Precomputed tables
 GT_BONES = colour_bones.keys()
-FACE_TO_PART_SKEL = np.load("data/skel_faces_to_part.npy")
-VERT_TO_PART_SKEL = np.load("data/skel_verts_to_part.npy")
+FACE_TO_PART_SKEL_MALE = np.load("data/skel_faces_to_part_male.npy")
+VERT_TO_PART_SKEL_MALE = np.load("data/skel_verts_to_part_male.npy")
+FACE_TO_PART_SKEL_FEMALE = np.load("data/skel_faces_to_part_female.npy")
+VERT_TO_PART_SKEL_FEMALE = np.load("data/skel_verts_to_part_female.npy")
+
+VERT_TO_PART_SKEL = {
+    'male':VERT_TO_PART_SKEL_MALE,
+    'female':VERT_TO_PART_SKEL_FEMALE,
+}
+
+FACE_TO_PART_SKEL = {
+    'male':FACE_TO_PART_SKEL_MALE,
+    'female':FACE_TO_PART_SKEL_FEMALE,
+}
 SKEL_opt_bpts = np.array([0,1,6,2,7,15,20,17,22,16,21])
 binary_transparency = np.array([[0.58,0.58,0.58,0.20], [0.58,0.58,0.58,0.80]])
-SKEL_COLOR = binary_transparency[np.array([v in SKEL_opt_bpts for v in VERT_TO_PART_SKEL]).astype(int)].flatten()
+SKEL_COLOR = {
+    'female': binary_transparency[np.array([v in SKEL_opt_bpts for v in VERT_TO_PART_SKEL_FEMALE]).astype(int)].flatten(),
+    'male': binary_transparency[np.array([v in SKEL_opt_bpts for v in VERT_TO_PART_SKEL_MALE]).astype(int)].flatten(),
+}
 
 
 @torch.no_grad
-def precompute_skel_bone_masks(device):
+def precompute_skel_bone_masks(device, gender):
     skel_bone_masks = {}
     for bone in GT_BONES:
-        mask_v = torch.tensor(VERT_TO_PART_SKEL, device=device, dtype=torch.uint8)
-        mask_f = torch.tensor(FACE_TO_PART_SKEL, device=device, dtype=torch.uint8)
+        mask_v = torch.tensor(VERT_TO_PART_SKEL[gender], device=device, dtype=torch.uint8)
+        mask_f = torch.tensor(FACE_TO_PART_SKEL[gender], device=device, dtype=torch.uint8)
         
         mask_v_ = torch.zeros_like(mask_v, device=device, dtype=torch.bool)
         mask_f_ = torch.zeros_like(mask_f, device=device, dtype=torch.bool)
@@ -48,8 +63,7 @@ def precompute_skel_bone_masks(device):
             mask_f_ |= torch.where(mask_f == skel_joints_name.index(skel_bone_name), True, mask_f_)
         skel_bone_masks[bone] = {'mask_v': mask_v_.nonzero().squeeze(), 'mask_f': mask_f_.nonzero().squeeze()}
     return skel_bone_masks
-# Done once per launch    
-SKEL_BONE_SEG = precompute_skel_bone_masks('cuda')
+
         
 
 #==========================================================================     
@@ -60,7 +74,11 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
     print("Preparing Optim")
     print("===============================================================================================")
     # Instantiate meshviewer and add elements from pointclouds
-    batch_size = skel_opt.poses.shape[0]
+    # Save initial skel
+    skel_opt_prev = skel_opt.detach_ownership_cuda()
+    
+    # Done once per launch    
+    SKEL_BONE_SEG = precompute_skel_bone_masks('cuda', skel_layer.gender)
     
     # Forward skel with joints locations
     with torch.no_grad():
@@ -77,7 +95,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
         mv = MeshViewer()
         for bone in colour_bones:
             mv.create_pointcloud(points=gt_bones_batch_dict[bone].points[watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
-        mv.update_mesh(vertices=output.skel_verts[watch_job].cpu().numpy(), faces=skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR, mesh_name="skel_mesh")
+        mv.update_mesh(vertices=output.skel_verts[watch_job].cpu().numpy(), faces=skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR[skel_layer.gender], mesh_name="skel_mesh")
         mv.create_pointcloud(points=output.joints[watch_job].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
        
     #========================================================================================= 
@@ -196,7 +214,28 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 loss_str += ', v2p_loss_per_part: {:.6f}'.format(v2p_loss.item())
             if(('w_p2v_per_part' in weights and weights['w_p2v_per_part']>0.)):
                 loss_str += ', p2v_loss_per_part: {:.6f}'.format(p2v_loss.item())     
-                 
+        
+        #==================================================================================
+        # Regularizers
+        if('w_betas' in weights and weights['w_betas']>0.):
+            shape_loss = auto_regularizer(skel_opt.betas) * weights['w_betas']
+
+            loss += shape_loss
+            loss_str += ', shape reg loss: {:.4f}'.format(shape_loss.item())
+            
+        if('w_betas_prev' in weights and weights['w_betas_prev']>0.):
+            shape_loss = auto_regularizer(skel_opt.betas - skel_opt_prev.betas) * weights['w_betas_prev']
+
+            loss += shape_loss
+            loss_str += ', shape previous loss: {:.4f}'.format(shape_loss.item())
+            
+        if('w_dJ' in weights and weights['w_dJ']>0.):
+            shape_loss = auto_regularizer(skel_opt.dJ) * weights['w_dJ']
+
+            loss += shape_loss
+            loss_str += ', dJ reg: {:.4f}'.format(shape_loss.item())
+        
+              
         #==================================================================================
         # Compare bone per bone with s2m/m2s to the full skel
         if( ('w_s2m_full' in weights and weights['w_s2m_full']>0.) or ('w_m2s_full' in weights and weights['w_m2s_full']>0.) ):
@@ -230,8 +269,15 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
         # Backwards with ya!
         if(backwards):
             loss.backward()  
-        
-        
+            # If freeze, freeze the corresponding params of the rest
+            # For safety reasons not zeroing the gardients after backwards?
+            # https://discuss.pytorch.org/t/how-to-disactivate-the-require-grad-for-a-specific-element-in-the-tensor/107689
+            if(stages['freeze_rest']):
+                to_freeze = range(24)
+                for bone in stages['bones']:
+                    to_freeze = list(set(to_freeze) - set(bone_to_joint_id_correspondances['skel'][bone]))
+                skel_opt.dJ.grad[:, to_freeze] *= 0.   
+                
             # Debug gradients
             if(debug):
                 print(f"DEBUG: dJ grad norm: {torch.norm(skel_opt.dJ.grad[watch_job], dim=1).flatten()}")
@@ -242,7 +288,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 # Uppdate skel mesh
                 mv.update_mesh(vertices=output.skel_verts[watch_job].clone().detach().cpu().numpy(), 
                             faces=skel_layer.skel_f.detach().cpu().numpy(), 
-                            color=SKEL_COLOR, mesh_name="skel_mesh")
+                            color=SKEL_COLOR[skel_layer.gender], mesh_name="skel_mesh")
                 # Update joints
                 mv.create_pointcloud(points=output.joints[watch_job].detach().cpu().numpy(), color=(1.,0.,0.), pcd_name='joints', radius=0.01)
             

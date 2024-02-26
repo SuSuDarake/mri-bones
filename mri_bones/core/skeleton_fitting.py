@@ -34,11 +34,9 @@ from deps.SKEL.skel.skel_model import SKEL, ModelOutput
 
 # Cached as globs
 GT_BONES = colour_bones.keys()
-FACE_TO_PART_SKEL = np.load("data/skel_faces_to_part.npy")
-VERT_TO_PART_SKEL = np.load("data/skel_verts_to_part.npy")
 
 class skeletonFitting(object):
-    def __init__(self, dataset_path, batch: List[_job], output_folder, description, threads, debug, watch_job,device='cpu', visualize: bool=False, dtype=torch.float32) -> None:
+    def __init__(self, dataset_path, batch: List[_job], output_folder, description, threads, debug, watch_job, device='cpu', visualize: bool=False, dtype=torch.float32) -> None:
         self._dataset_path =  dataset_path
         self._batch =  batch
         self._output_folder =  output_folder
