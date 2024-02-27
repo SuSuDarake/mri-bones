@@ -11,7 +11,9 @@ PYTORCH3D_NO_NINJA=1 pip install "git+https://github.com/facebookresearch/pytorc
 
 * **A dependacy did not get installed**: Let's do it ourselves (if you are able to identify the dependacy that fails, install just that!):
 
-Clone and install OSSO, [SKEL](https://github.com/MarilynKeller/SKEL?tab=readme-ov-file#installation) and [ait-viewer-skel](https://github.com/MarilynKeller/aitviewer-skel), by following their respective installation guides. Start by installing skel, and using the same environement to install the rest as so:
+Clone and install [SKEL](https://github.com/MarilynKeller/SKEL?tab=readme-ov-file#installation), [ait-viewer-skel](https://github.com/MarilynKeller/aitviewer-skel) and [OSSO](https://github.com/MarilynKeller/OSSO/blob/main/installation.md), **in that order, by following their respective installation guides**. 
+
+Start by installing skel, and using the same environement to install the rest as so:
 
 ```bash
 cd deps/
@@ -40,7 +42,7 @@ pip install -e .
 ```
 To set up paths SMPL and SMPLX look at [these instruction](https://github.com/MarilynKeller/aitviewer-skel?tab=readme-ov-file#installation) 
 
-And then, install OSSO:
+And then, install OSSO (**Do not forget to download all the necessary data from OSSO repository**):
 
 ```bash
 cd ..
