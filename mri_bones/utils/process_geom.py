@@ -102,7 +102,6 @@ class rudim_mesh(geom_struct_):
 @dataclass
 class rudim_pointcloud(geom_struct_):
     points: Optional[torch.Tensor] = None
-    points: Optional[torch.Tensor] = None
     points_colours: Optional[torch.Tensor] = None
     
     def to_py3d(self, device='cpu', **kwargs):
