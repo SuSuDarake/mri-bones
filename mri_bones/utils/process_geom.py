@@ -72,6 +72,16 @@ class geom_struct_:
             if type(getattr(self, field.name)) is np.ndarray:
                 setattr(self, field.name, torch.tensor(getattr(self, field.name), device=device, dtype=dtype))
         return self
+    
+    # Deep copy
+    def deep_copy(self,):
+        cls = type(self)()
+        cls_fields: Tuple[Field, ...] = fields(self.__class__)
+        for field in cls_fields:
+            # This check is to avoid fields annotated with other types than list[torch.tensor]
+            if getattr(self, field.name) is not None:
+                setattr(cls, field.name, [elem.clone() for elem in getattr(self, field.name)])
+        return cls
            
     def to_cpu(self,):
         self.to_device('cpu')
@@ -102,6 +112,7 @@ class rudim_mesh(geom_struct_):
 @dataclass
 class rudim_pointcloud(geom_struct_):
     points: Optional[torch.Tensor] = None
+    #points: Optional[torch.Tensor] = None
     points_colours: Optional[torch.Tensor] = None
     
     def to_py3d(self, device='cpu', **kwargs):

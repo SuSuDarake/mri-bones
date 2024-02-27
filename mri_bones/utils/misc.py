@@ -40,7 +40,8 @@ def modules_aesthetic_wrapper(func):
         return ret
     return wrap
 
-def exception_handle(func):
+# Exception hadeling with debug deactivation (generic)
+def exception_handle(func, debug=False):
     # Report stack traces
     def wrap(self,*args, **kwargs):
         try:
@@ -58,7 +59,43 @@ def exception_handle(func):
             
         # return args
         return ret
-    return wrap
+    return wrap if not debug else func
+
+# for batch (not generic, see args batch), you can use partials
+# https://stackoverflow.com/questions/5929107/decorators-with-parameters
+def exception_handle_factory(debug=False):
+    def exception_handle(func):
+        # Report stack traces
+        def wrap(self,*args, **kwargs):
+            try:
+                print("Safe run")
+                # Run inference
+                ret = func(self, *args, **kwargs)
+            except Exception:
+                import traceback
+                batch = kwargs.batch
+                log = kwargs.log
+                print("-------------------------------------")
+                print(f"Subject is skipped.")
+                print("CAUSE:")
+                print(traceback.format_exc())
+                print("CONTINUING :)")
+                ret = False
+                print("-------------------------------------")
+                
+                print("-------------------------------------")
+                print(f"batch {batch} is skipped.")
+                print("CAUSE:")
+                print(traceback.format_exc())
+                print("CONTINUING :)")
+                ret = False
+                print("-------------------------------------")
+                log.write(f"Batch {batch} unsuccessful - SKIPPED \n CAUSE: {traceback.format_exc()}")
+                log.flush()            
+            # return args
+            return ret
+        return wrap if not debug else func
+    return exception_handle
 
 def chunks(lst, n):
     """Yield successive n-sized chunks from lst."""

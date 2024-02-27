@@ -90,7 +90,7 @@ class MeshViewer(object):
                                     ambient_light=(0.3, 0.3, 0.3))
         # https://github.com/mmatl/pyrender/issues/137
         self._flags = pyrender.RenderFlags.RGBA 
-        self.renderer = pyrender.OffscreenRenderer(width, height)
+        #self.renderer = pyrender.OffscreenRenderer(width, height)
 
         pc = pyrender.PerspectiveCamera(yfov=np.pi / 3.0,
                                         aspectRatio=float(width) / height)

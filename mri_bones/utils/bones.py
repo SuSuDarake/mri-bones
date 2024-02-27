@@ -92,11 +92,11 @@ bone_to_joint_id_correspondances = {
         "Radius-Ulna": [11, 12],
         "Teeth": None,},
     "skel": {
-        "Femur": [1, 6],
-        "Tibia-Fibula": [2, 7],
-        "Pelvis": [0, ],
-        "Humerus": [15, 20],
-        "Radius-Ulna": [16, 17, 21, 22],
+        "Femur": [1, 6, 2, 7],
+        "Tibia-Fibula": [2, 7, 3, 8, 4, 9, 5, 10],
+        "Pelvis": [0, 1, 6],
+        "Humerus": [15, 20, 21, 16],
+        "Radius-Ulna": [17, 18, 22, 23],
         "Teeth": None
     }
 }

@@ -88,7 +88,7 @@ class skeletonFitting(object):
         # Get stages and launch optim
         self._stages = get_fitting_stages(**skel_opt, debug=self._debug)[optim_type]
         for stage in self._stages:
-            print(f"Current stage {stage['id']} ")
+            print(f"Current stage {stage['id']}, optimzing for bones: {stage['bones']}, with freeze {stage['freeze_rest']} ")
             # Save config to origin path
             
             final_results_list = optim_func(stages = stage,
@@ -119,7 +119,7 @@ class skeletonFitting(object):
         # Save config
         for i in range(self._batch_size):
             new_d = {k: self._stages[i][k] for k in set(list(self._stages[i].keys())) if k != "opt"}
-            with open(os.path.join(self.get_optim_results_out_dir(batch_idx=i), 'config.txt'), 'w') as file:
+            with open(os.path.join(self.get_optim_results_out_dir(batch_idx=i), 'config.json'), 'w') as file:
                 file.write(json.dumps(new_d))
         # Save skel mesh ?
         

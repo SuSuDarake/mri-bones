@@ -68,7 +68,7 @@ SKEL_COLOR['male'] = SKEL_COLOR['male'].flatten()
 @torch.no_grad
 def precompute_skel_bone_masks(device, gender):
     skel_bone_masks = {}
-    print("WARNING: Scarum faces are not removed (only faces) !!!")
+    print("WARNING: Sacral bone faces are not removed (only faces) !!!")
     for bone in GT_BONES:
         # If bone is belvis remove Sacrm
         mask_v = torch.tensor(VERT_TO_PART_SKEL[gender], device=device, dtype=torch.uint8)
@@ -122,8 +122,9 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
        
     #========================================================================================= 
     # Transform to torch
+    gt_bones_batch_dict_ = {}
     for bone in stages['bones']:
-        gt_bones_batch_dict[bone] = gt_bones_batch_dict[bone].to_py3d(device=device)
+        gt_bones_batch_dict_[bone] = gt_bones_batch_dict[bone].deep_copy().to_py3d(device=device)
         
     # Merge into batched point cloud
     batch_pointcloud = None 
@@ -179,7 +180,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 bone_meshes = segment_skel_mesh(output, skel_layer, bone, device)
                 s2m_dist,m2s_dist, _, _ = py3d_point_mesh_face_distance(
                                             meshes=bone_meshes.to(device),
-                                            pcls=gt_bones_batch_dict[bone].to(device),
+                                            pcls=gt_bones_batch_dict_[bone].to(device),
                                             do_f2p=('w_m2s_per_part' in weights and weights['w_m2s_per_part']>0.)
                                         )
                 if(debug):
@@ -210,7 +211,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 
                 v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
                                                                                         x=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']],
-                                                                                        y=gt_bones_batch_dict[bone].points_padded().to(device))
+                                                                                        y=gt_bones_batch_dict_[bone].points_padded().to(device))
                 if(debug):                        
                     loss_str += ', p2v_dist(mean)_for_{}: {:.6f}'.format(bone, p2v_dist.mean().item())
 
@@ -218,9 +219,9 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 v2p_loss += weights['w_v2p_per_part'] * v2p_dist_sqr.sum() if ('w_v2p_per_part' in weights and weights['w_v2p_per_part']>0.) else 0.
                 
                 # Debug points viz
-                if(debug):
+                if(debug and visualize):
                     mv.create_pointcloud(points=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']][watch_job].detach().cpu().numpy(), color=(0.,1.,0.), radius=0.002, pcd_name='debug skel')
-                    mv.create_pointcloud(points=gt_bones_batch_dict[bone].points_padded()[watch_job].cpu().numpy(), color=(0.,0.,1.), radius=0.002, pcd_name='debug bon')
+                    mv.create_pointcloud(points=gt_bones_batch_dict_[bone].points_padded()[watch_job].cpu().numpy(), color=(0.,0.,1.), radius=0.002, pcd_name='debug bon')
                 
             # Save first iteration for comparison
             #if(cntr==1):
@@ -273,7 +274,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 bone_meshes = segment_skel_output(output, skel_layer, bone, device)
                 s2m_dist,_, m2s_dist, _ = py3d_point_mesh_face_distance(
                                             meshes=skel_meshes.to(device),
-                                            pcls=gt_bones_batch_dict[bone].to(device),
+                                            pcls=gt_bones_batch_dict_[bone].to(device),
                                             do_f2p=('w_m2s_full' in weights and weights['w_m2s_full']>0.)
                                         )
                 # TODO: Add gmo

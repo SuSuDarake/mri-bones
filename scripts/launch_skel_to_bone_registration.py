@@ -24,7 +24,12 @@ import torch
 
 from mri_bones.core.skeleton_inf import skeletonInference
 from mri_bones.core.skeleton_fitting import skeletonFitting
-from mri_bones.utils.misc import chunks, _job
+from mri_bones.utils.misc import chunks, _job, exception_handle_factory
+
+@exception_handle_factory(debug=True)
+def per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device='cpu', log=None):
+    skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=visualize)
+    skel_fit.fit_skel_bones(optim_type=optim_config)
 
 
 def main(dataset_path, sequence_id, output_folder, optim_config, description, threads, debug, gender, batch_size, start_from, watch_job, visualize, device='cpu'):
@@ -68,24 +73,8 @@ def main(dataset_path, sequence_id, output_folder, optim_config, description, th
         print()
         print(f"Running batch {batch}")
         print()
-        try:
-            skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=visualize)
-            skel_fit.fit_skel_bones(optim_type=optim_config)        
-        except Exception as e:
-            import traceback
-            print("-------------------------------------")
-            print(f"batch {batch} is skipped.")
-            print("CAUSE:")
-            print(traceback.format_exc())
-            print("CONTINUING :)")
-            ret = False
-            print("-------------------------------------")
-            log.write(f"Batch {batch} unsuccessful - SKIPPED \n CAUSE: {traceback.format_exc()}")
-            log.flush()
-            continue
-        
-        log.write(f"Batch {batch} successful")
-        log.flush()
+        # Run wrapper for batch optim
+        per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device, log)
     
     # CLose log
     log.close()
