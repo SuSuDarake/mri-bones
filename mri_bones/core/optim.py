@@ -54,8 +54,8 @@ SKEL_COLOR = {
 sacrum_vert_mask_female = pickle.load(open("data/pelvis_nosacrum_indices_mask_female.pkl", "rb"))
 sacrum_vert_mask_male = pickle.load(open("data/pelvis_nosacrum_indices_mask_male.pkl", "rb"))
 sacrum_vert_mask = {
-    'female': torch.tensor(sacrum_vert_mask_female, dtype=torch.uint8),
-    'male':torch.tensor(sacrum_vert_mask_male, dtype=torch.uint8),
+    'female': torch.tensor(sacrum_vert_mask_female, dtype=torch.int64),
+    'male':torch.tensor(sacrum_vert_mask_male, dtype=torch.int64),
 }
 # Change colour for sacrum (through sacrum vert ids)
 SKEL_COLOR['female'].reshape(-1,4)[list(set((VERT_TO_PART_SKEL_FEMALE == 0).nonzero()[0]) - set(sacrum_vert_mask_female))] = binary_transparency[0]
@@ -68,7 +68,7 @@ SKEL_COLOR['male'] = SKEL_COLOR['male'].flatten()
 @torch.no_grad
 def precompute_skel_bone_masks(device, gender):
     skel_bone_masks = {}
-    print("WARNING: Scarum faces are not removed !!!")
+    print("WARNING: Scarum faces are not removed (only faces) !!!")
     for bone in GT_BONES:
         # If bone is belvis remove Sacrm
         mask_v = torch.tensor(VERT_TO_PART_SKEL[gender], device=device, dtype=torch.uint8)
@@ -82,7 +82,7 @@ def precompute_skel_bone_masks(device, gender):
             mask_f_ |= torch.where(mask_f == skel_joints_name.index(skel_bone_name), True, mask_f_)
         skel_bone_masks[bone] = {'mask_v': mask_v_.nonzero().squeeze(), 'mask_f': mask_f_.nonzero().squeeze()}
     # Remove sacrum
-    skel_bone_masks[bone]['mask_v'] = sacrum_vert_mask[gender].to(device)
+    skel_bone_masks['Pelvis']['mask_v'] = sacrum_vert_mask[gender].to(device)
     return skel_bone_masks
 
         
@@ -118,7 +118,6 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             mv.create_pointcloud(points=gt_bones_batch_dict[bone].points[watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
         mv.update_mesh(vertices=output.skel_verts[watch_job].cpu().numpy(), faces=skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR[skel_layer.gender], mesh_name="skel_mesh")
         mv.create_pointcloud(points=output.joints[watch_job].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
-        
         #mv.create_pointcloud(points=output.skel_verts[watch_job][sacrum_vert_mask_female].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
        
     #========================================================================================= 
