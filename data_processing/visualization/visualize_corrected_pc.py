@@ -98,7 +98,7 @@ if __name__ == '__main__':
 
     print("Sids to watch:", sids_to_watch)
     # save sids to watch to file
-    with open('blacklist.txt', 'w') as f:
+    with open('./blacklist.txt', 'w') as f:
         for sid in sids_to_watch:
             f.write(f'{sid}\n')
 
