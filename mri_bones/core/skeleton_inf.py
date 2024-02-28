@@ -45,6 +45,7 @@ class skeletonInference(object):
         assert os.path.exists(os.path.join(dataset_path, gender, sequence_id))
         self._osso_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "osso")
         self._skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel")
+        self._new_skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "new-skel")
         self._results_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "results")
         self._log_path = os.path.join(output_folder, 'log.txt')
             
@@ -66,7 +67,14 @@ class skeletonInference(object):
         return os.path.join(self._output_folder, 'log.txt')
     def get_metric_file_path(self, type, gender, sequence_id, ext)-> str:
         return os.path.join(self._results_out_path, f"metrics_{type}_{gender}_{sequence_id}.{ext}")
-    
+    def load_gt_pcs(self,) -> None:
+        print("# Loading ground truth pointclouds")
+        data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, 'pc')
+        for bp in colour_bones.keys():
+            pc_path = os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply")
+            self._gt_pc_paths[bp] = pc_path
+            assert os.path.exists(pc_path)
+        return    
     
     # class methods
     @exception_handle
@@ -115,7 +123,8 @@ class skeletonInference(object):
         file_txt = open(os.path.join(self._results_out_path, f"metrics_{type}_{self._gender}_{self._sequence_id}.txt"), 'w')
         file_csv = open(os.path.join(self._results_out_path, f"metrics_{type}_{self._gender}_{self._sequence_id}.csv"), 'w')
         file_npz = os.path.join(self._results_out_path, f"metrics_{type}_{self._gender}_{self._sequence_id}.npz")
-        
+        if self._gt_pc_paths=={}:
+            self.load_gt_pcs()
         # Either check or force
         if(not os.path.exists(file_npz)):
             if(type == 'distance'):
@@ -199,11 +208,12 @@ class skeletonInference(object):
             # Get osso and skel equivalents as mesh
             skel_bone_path = [os.path.join(self._skel_out_path, f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
             osso_bone_path = [os.path.join(self._osso_out_path, "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone] ]
+            new_skel_bone_path = [os.path.join(self._new_skel_out_path, f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
             # Combine the meshes that need be combining
             combined_mesh_osso = merge_meshes_from_paths(osso_bone_path)
             combined_mesh_skel = merge_meshes_from_paths(skel_bone_path)
+            combined_mesh_new_skel = merge_meshes_from_paths(new_skel_bone_path)
             combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]]) 
-            
             # Launsh comparisons (in distance)
             s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_osso, pcd=combined_pcd_gt, type='m2p', device=self._device)
             s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
@@ -217,6 +227,13 @@ class skeletonInference(object):
             data_struct.append({
                 'bone': bone,
                 'model': "skel",
+                'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
+                })
+            s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_new_skel, pcd=combined_pcd_gt, type='m2p', device=self._device)
+            s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
+            data_struct.append({
+                'bone': bone,
+                'model': "new-skel",
                 'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
                 })
         return  data_struct
