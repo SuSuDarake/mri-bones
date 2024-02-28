@@ -80,14 +80,6 @@ def generate_boxplots(dataset_path,  output_folder, metric, description='', thre
                         data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),metric].values[0],
                                              'model': model,
                                               'bone': bone, })
-                        # Get results path
-                        # distances = np.load(skel_inf.get_metric_file_path('distance', gender, sid, "npz"), allow_pickle=True)
-                        # data_struct = []
-                        # for arr in distances.files:
-                        #     data_struct.append(distances[arr].item())
-                        # data[gender].append({'distance': data_struct[2*i+j]['metrics_mm'][metric],
-                        #                     'model' : model,
-                        #                     'bone' : bone,})
                     except Exception as e:
                         print(f" Bone {bone} from subject {sid} from {gender} skipped!")
                         #print(traceback.format_exc())
