@@ -119,3 +119,44 @@ def inferrred_bone_path(path, sid, model, bone):
 
 def gt_bone_path(data_path, sid, bone):
     return os.path.join(data_path, sid, "pc", bone+"_pc.ply")
+
+
+#==========================================================================     
+import pickle
+import torch
+# Precomputed tables
+GT_BONES = colour_bones.keys()
+FACE_TO_PART_SKEL_MALE = np.load("data/skel_faces_to_part_male.npy")
+VERT_TO_PART_SKEL_MALE = np.load("data/skel_verts_to_part_male.npy")
+FACE_TO_PART_SKEL_FEMALE = np.load("data/skel_faces_to_part_female.npy")
+VERT_TO_PART_SKEL_FEMALE = np.load("data/skel_verts_to_part_female.npy")
+
+
+VERT_TO_PART_SKEL = {
+    'male':VERT_TO_PART_SKEL_MALE,
+    'female':VERT_TO_PART_SKEL_FEMALE,
+}
+
+FACE_TO_PART_SKEL = {
+    'male':FACE_TO_PART_SKEL_MALE,
+    'female':FACE_TO_PART_SKEL_FEMALE,
+}
+SKEL_opt_bpts = np.array([0,1,6,2,7,15,20,17,22,16,21])
+binary_transparency = np.array([[0.58,0.58,0.58,0.20], [0.58,0.58,0.58,0.80]])
+SKEL_COLOR = {
+    'female': binary_transparency[np.array([v in SKEL_opt_bpts for v in VERT_TO_PART_SKEL_FEMALE]).astype(int)].flatten(),
+    'male': binary_transparency[np.array([v in SKEL_opt_bpts for v in VERT_TO_PART_SKEL_MALE]).astype(int)].flatten(),
+}
+# Remove Sacrum
+sacrum_vert_mask_female = pickle.load(open("data/pelvis_nosacrum_indices_mask_female.pkl", "rb"))
+sacrum_vert_mask_male = pickle.load(open("data/pelvis_nosacrum_indices_mask_male.pkl", "rb"))
+sacrum_vert_mask = {
+    'female': torch.tensor(sacrum_vert_mask_female, dtype=torch.int64),
+    'male':torch.tensor(sacrum_vert_mask_male, dtype=torch.int64),
+}
+# Change colour for sacrum (through sacrum vert ids)
+SKEL_COLOR['female'].reshape(-1,4)[list(set((VERT_TO_PART_SKEL_FEMALE == 0).nonzero()[0]) - set(sacrum_vert_mask_female))] = binary_transparency[0]
+SKEL_COLOR['male'].reshape(-1,4)[list(set((VERT_TO_PART_SKEL_MALE == 0).nonzero()[0]) - set(sacrum_vert_mask_male))] = binary_transparency[0]
+SKEL_COLOR['female'] = SKEL_COLOR['female'].flatten()
+SKEL_COLOR['male'] = SKEL_COLOR['male'].flatten()
+#========================================================================== 

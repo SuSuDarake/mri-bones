@@ -44,7 +44,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
             {
             'id': 0,
             'optimizer': default_optimizer,
-            'num_steps': 1, # change this (num _steps)? no do another thing
+            'num_steps': 5, # change this (num _steps)? no do another thing
             'bones': ['Humerus', "Radius-Ulna"], #"Radius-Ulna", "Pelvis", "Tibia-Fibula", "Femur"
             'weights':
             {
@@ -66,7 +66,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
             {
                 'id': 1,
                 'optimizer': default_optimizer,
-                'num_steps': 1,
+                'num_steps': 5,
                 'bones': ['Pelvis'],
                 'weights':
                 {
@@ -90,7 +90,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
             {
                 'id': 2,
                 'optimizer': default_optimizer,
-                'num_steps': 1,
+                'num_steps': 5,
                 'bones': ["Tibia-Fibula", "Femur"],
                 'weights':
                 {
@@ -114,7 +114,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
             {
             'id': 3,
             'optimizer': default_optimizer,
-            'num_steps': 2, # change this (num _steps)? no do another thing
+            'num_steps': 5, # change this (num _steps)? no do another thing
             'bones': ['Humerus', "Radius-Ulna", "Pelvis", "Tibia-Fibula", "Femur"], 
             'weights':
             {

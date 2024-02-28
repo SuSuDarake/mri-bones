@@ -108,6 +108,29 @@ class skeletonFitting(object):
         # Save output parameters to respective files
         self.save_results(final_results_dict=final_results_list[-1], id=0)
         
+        #================================================================================================
+        # Show final results in one skel
+        # Forward skel with joints locations
+        import warnings
+        from mri_bones.core.meshviewer import MeshViewer
+        from mri_bones.utils.bones import SKEL_COLOR
+
+        with torch.no_grad():
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                output = self._skel_layer.forward(poses=skel_opt.poses, 
+                                            betas=skel_opt.betas, 
+                                            trans=skel_opt.trans, 
+                                            dJ=skel_opt.dJ,
+                                            poses_type='skel', 
+                                            skelmesh=True)
+        mv = MeshViewer()
+        for bone in colour_bones:
+            mv.create_pointcloud(points=gt_bones_batch_list[bone].points[self._watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
+        mv.update_mesh(vertices=output.skel_verts[self._watch_job].cpu().numpy(), faces=self._skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR[self._skel_layer.gender], mesh_name="skel_mesh")
+        mv.create_pointcloud(points=output.joints[self._watch_job].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
+        print("Sowing final result")
+        
     def eval_optim():
         return
         
