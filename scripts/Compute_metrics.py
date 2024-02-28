@@ -6,8 +6,7 @@ sys.path.append('./')
 
 sys.path.append('./deps/SKEL')
 sys.path.append('./deps/OSSO')
-
-from data_processing.core.utils.io import parse_config
+import pandas as pd
 from datetime import datetime
 import torch
 from mri_bones.core.skeleton_inf import skeletonInference
@@ -38,6 +37,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         start_id = list_of_all_ids.index(start_from)
     else:
         start_id = 0
+    df=pd.DataFrame(columns=['bone', 'model', 's2m_mean', 's2m_max', 'm2s_mean', 'm2s_max'])
     for job in full_list[start_id:]:
         sequence_id_, gender_ = job.sequence_id, job.gender
         print()
@@ -46,6 +46,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device,)
         
         skel_inf.compute_metrics(type='distance')
+        df=p
 
 if __name__ == "__main__":
     def str2bool(v):
@@ -55,14 +56,10 @@ if __name__ == "__main__":
             return False
         else:
             raise argparse.ArgumentTypeError('Boolean value expected.')
-    config_file = './data_processing/config.yaml'
-    config = parse_config(config_file)    
+ 
     parser = argparse.ArgumentParser()
-    if 'processed' in os.listdir(config['data_root']):
-        data_path=os.path.join(config['data_root'],'processed','segmented')
-    else:
-        data_path=config['data_root']
-    #parser.add_argument("--dataset_path", "-p", type=str, required=True)
+
+    parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
     parser.add_argument("--description", "-d", type=str, default="", required=False,
@@ -79,4 +76,4 @@ if __name__ == "__main__":
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-    main(data_path,**vars(args), device=device) 
+    main(**vars(args), device=device) 
