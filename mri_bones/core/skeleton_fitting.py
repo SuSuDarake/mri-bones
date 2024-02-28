@@ -70,7 +70,8 @@ class skeletonFitting(object):
             poses= torch.tensor(np.concatenate([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
             betas= torch.tensor(np.concatenate([skel_sequence['betas'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
             trans= torch.tensor(np.concatenate([skel_sequence['trans'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
-            dJ= torch.tensor(np.zeros((self._batch_size, 24, 3)), device=self._device, requires_grad=False, dtype=self._dtype).reshape(self._batch_size, 24, 3)
+            dJ= torch.tensor(np.zeros((self._batch_size, 24, 3)), device=self._device, requires_grad=False, dtype=self._dtype).reshape(self._batch_size, 24, 3),
+            
         )
         
         # Prepare batch GT
@@ -87,11 +88,12 @@ class skeletonFitting(object):
         
         # Get stages and launch optim
         self._stages = get_fitting_stages(**skel_opt, debug=self._debug)[optim_type]
-        for stage in self._stages:
-            print(f"Current stage {stage['id']}, optimzing for bones: {stage['bones']}, with freeze {stage['freeze_rest']} ")
+        number_of_stages = len(self._stages)
+        for idx in range(number_of_stages):
+            print()
+            print(f"Current stage {idx}, optimzing for bones: {get_fitting_stages(**skel_opt, debug=self._debug)[optim_type][idx]['bones']} ")
             # Save config to origin path
-            
-            final_results_list = optim_func(stages = stage,
+            final_results_list = optim_func(stages = get_fitting_stages(**skel_opt, debug=self._debug)[optim_type][idx],
                                             skel_opt=skel_opt, 
                                             skel_layer=self._skel_layer,
                                             gt_bones_batch_dict=gt_bones_batch_list,
@@ -99,9 +101,12 @@ class skeletonFitting(object):
                                             visualize=self._visualize,
                                             device=self._device,
                                             debug=self._debug,)
+            # Update params for init
+            skel_opt = final_results_list[-1]['skel_opt']
+
             
         # Save output parameters to respective files
-        self.save_results(final_results_dict=final_results_list[-1], id=stage['id'])
+        self.save_results(final_results_dict=final_results_list[-1], id=0)
         
     def eval_optim():
         return

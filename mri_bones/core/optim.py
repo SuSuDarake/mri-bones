@@ -295,7 +295,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             # If freeze, freeze the corresponding params of the rest
             # For safety reasons not zeroing the gardients after backwards?
             # https://discuss.pytorch.org/t/how-to-disactivate-the-require-grad-for-a-specific-element-in-the-tensor/107689
-            if(stages['freeze_rest']):
+            if('freeze_rest' in stages and stages['freeze_rest']):
                 to_freeze = range(24)
                 for bone in stages['bones']:
                     to_freeze = list(set(to_freeze) - set(bone_to_joint_id_correspondances['skel'][bone]))
