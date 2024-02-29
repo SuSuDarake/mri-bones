@@ -43,7 +43,9 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         start_id = list_of_all_ids.index(start_from)
     else:
         start_id = 0
-
+    for metric in metrics:
+        if f'{metric}.csv' in os.listdir(output_folder):
+            os.remove(os.path.join(output_folder, f'{metric}.csv'))
     for job in full_list[start_id:]:
         if job.sequence_id not in os.listdir(os.path.join(output_folder,job.gender)):
             continue
@@ -117,11 +119,31 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
     plt.clf()
 
 def generate_LATEX(metrics, output_folder):
-    for metric in metrics:
+    for metric in metrics.keys():
         with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'w') as latex:
-            latex.write('\\begin{table}[]')
-        #df = pd.read_csv()
-    
+            latex.write('\\begin{table}[]\n')
+            latex.write('\\begin{tabular}{|c|c|c|c|c|}\n')
+            latex.write('\\hline\n')
+        df = pd.read_csv(os.path.join(output_folder,f'{metric}.csv'),index_col=0)
+        with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'a') as latex:
+            s=' & '
+            s+=' & '.join([e.replace('_',' ')+' (mm)' for e in df.columns[2:]])
+            s+=r" \\ \hline"
+            latex.write(s)
+            latex.write('\n')
+            for model in ['skel','osso','new-skel']:
+                s=f'{model} & '
+
+                sub_df = df.loc[df['model']==model,metrics[metric]]
+                s+=' & '.join(str(round(e, 3)) for e in sub_df.mean())
+                s+=r" \\ \hline"
+                latex.write(s)
+                latex.write('\n')
+            latex.write('\\end{tabular}\n')
+            latex.write('\\end{table}\n')
+
+
+
 
     return
 
@@ -159,4 +181,4 @@ if __name__ == "__main__":
         for metric in metrics[key]:
             generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, device=device, metric=metric, key=key)
 
-    generate_LATEX(metrics.keys(), args.output_folder)
+    generate_LATEX(metrics, args.output_folder)
