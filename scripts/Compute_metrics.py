@@ -119,25 +119,29 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
     plt.clf()
 
 def generate_LATEX(metrics, output_folder):
+    models=['skel','osso','new-skel']
     for metric in metrics.keys():
         with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'w') as latex:
             latex.write('\\begin{table}[]\n')
-            latex.write('\\begin{tabular}{|c|c|c|c|c|}\n')
-            latex.write('\\hline\n')
+            latex.write('\\begin{tabular}{@{}ccccc@{}}\n')
+            latex.write('\\toprule\n')
         df = pd.read_csv(os.path.join(output_folder,f'{metric}.csv'),index_col=0)
         with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'a') as latex:
             s=' & '
-            s+=' & '.join([e.replace('_',' ')+' (mm)' for e in df.columns[2:]])
-            s+=r" \\ \hline"
+            s+=' & '.join([e.replace('_',' ') for e in df.columns[2:]])
+            s+=r" \\ \midrule"
             latex.write(s)
             latex.write('\n')
-            for model in ['skel','osso','new-skel']:
+            for i,model in enumerate(models):
                 s=f'{model} & '
 
                 sub_df = df.loc[df['model']==model,metrics[metric]]
                 s+=' & '.join(str(round(e, 3)) for e in sub_df.mean())
-                s+=r" \\ \hline"
+                s+=r" \\ "
                 latex.write(s)
+                if i==len(models)-1:
+
+                    latex.write('\\bottomrule')
                 latex.write('\n')
             latex.write('\\end{tabular}\n')
             latex.write('\\end{table}\n')
