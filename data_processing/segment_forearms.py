@@ -54,7 +54,7 @@ def read_forearms(subject_path):
     forearm_png_paths.sort()
     return forearm_png_paths[idx_start:idx_end+1], idx_start, idx_end
 
-def get_trunk_mask_array(forearm_png_paths):
+def get_trunk_and_forearm_mask_array(forearm_png_paths):
     kernel = np.ones((3, 3), np.uint8)
     trunk_mask_arr = []
     forearm_mask_arr = []
@@ -72,19 +72,21 @@ def get_trunk_mask_array(forearm_png_paths):
         stats = stats[1:]
         nb_blobs -= 1
         sizes = stats[:, -1]
-        max_size = np.max(sizes)
 
-        #trunk_mask = np.zeros(ALL_mask.shape)
-        for blob in range(nb_blobs):
-            if max_size == sizes[blob]:
-                max_component_id = blob + 1
-            else:
-                continue
-        trunk_mask = (labels == max_component_id) * 255
+        top_3_blobs = np.argsort(sizes)[-3:]
+        trunk_mask = (labels == top_3_blobs[2] + 1) * 255
         trunk_mask_arr.append(trunk_mask)
 
         # forearm mask
-    return trunk_mask_arr
+        # 1st forearm mask
+        forearm_mask1 = (labels == top_3_blobs[1] + 1)
+        # 2nd forearm mask
+        forearm_mask2 = (labels == top_3_blobs[0] + 1)
+        forearm_mask = (forearm_mask1 | forearm_mask2) * 255
+        forearm_mask_arr.append(forearm_mask)
+        #Image.fromarray((forearm_mask).astype(np.uint8)).show()
+
+    return trunk_mask_arr, forearm_mask_arr
 
 
 def normalize_image_uint8(img):
@@ -98,20 +100,24 @@ def normalize_image_uint8(img):
 def get_forearm_only_ims(forearm_png_paths, trunk_mask_arr, idx_start, idx_end, forearm_fix_paths, NUM_IMS, IM_SIZE):
     save_folder_path = forearm_fix_paths['forearm_only_pngs_dir']
     os.makedirs(save_folder_path, exist_ok=True)
+    save_folder_path_forearm_binary = forearm_fix_paths['forearm_only_pngs_dir'].replace('forearm_only_pngs','forearm_binary_mask')
+    os.makedirs(save_folder_path_forearm_binary, exist_ok=True)
     c = 0
     for idx in range(NUM_IMS):
     #for idx, png_path in enumerate(forearm_png_paths):
         dcm_filename = f"machann_{str(idx).zfill(5)}_0000.png"
         save_str = os.path.join(save_folder_path, dcm_filename)
+        save_str_forearm_binary = os.path.join(save_folder_path_forearm_binary, dcm_filename)
         if idx >= idx_start and idx <= idx_end:
             png_path = forearm_png_paths[c]
             # save png
             dcm_path = png_path.replace('/png/', '/dcm/').replace('.png', '.dcm')
             dcm = read_file(dcm_path).pixel_array
-            trunk_mask = trunk_mask_arr[c] == 255
+            trunk_mask = trunk_mask_arr[c] != 255
             dcm[trunk_mask] = 0
             png_forearms_only_normalized = normalize_image_uint8(dcm)
-            cv2.imwrite(save_str , png_forearms_only_normalized)
+            cv2.imwrite(save_str, png_forearms_only_normalized)
+            cv2.imwrite(save_str_forearm_binary, trunk_mask_arr[c])
             c+=1
         else:
             # save empty
@@ -121,10 +127,13 @@ def get_forearm_only_ims(forearm_png_paths, trunk_mask_arr, idx_start, idx_end, 
 def get_trunk_only_ims(forearm_png_paths, trunk_mask_arr, idx_start, idx_end, forearm_fix_paths, NUM_IMS, IM_SIZE):
     save_folder_path = forearm_fix_paths['trunk_only_pngs_dir']
     os.makedirs(save_folder_path, exist_ok=True)
+    save_folder_path_trunk_binary = forearm_fix_paths['trunk_only_pngs_dir'].replace('forearm_only_pngs','trunk_binary_mask')
+    os.makedirs(save_folder_path_trunk_binary, exist_ok=True)
     c = 0
     for idx in range(NUM_IMS):
         dcm_filename = f"machann_{str(idx).zfill(5)}_0000.png"
         save_str = os.path.join(save_folder_path, dcm_filename)
+        save_str_trunk_binary = os.path.join(save_folder_path_trunk_binary, dcm_filename)
         if idx >= idx_start and idx <= idx_end:
             png_path = forearm_png_paths[c]
             # save png
@@ -325,11 +334,11 @@ if __name__ == '__main__':
         forearm_fix_paths = get_forearm_dirs(subject_path)
 
         # use ALL masks to detect the trunk blob (biggest component)
-        trunk_mask_array = get_trunk_mask_array(forearm_png_paths)
+        trunk_mask_array, forearm_mask_arr = get_trunk_and_forearm_mask_array(forearm_png_paths)
 
         # use the above mask to mask the original dcm; set it to black
         # get forearm only mri pngs
-        get_forearm_only_ims(forearm_png_paths, trunk_mask_array, idx_start, idx_end, forearm_fix_paths, NUM_IMS,
+        get_forearm_only_ims(forearm_png_paths, forearm_mask_arr, idx_start, idx_end, forearm_fix_paths, NUM_IMS,
                              IM_SIZE)
         # get trunk only mri pngs
         get_trunk_only_ims(forearm_png_paths, trunk_mask_array, idx_start, idx_end, forearm_fix_paths, NUM_IMS,
@@ -340,7 +349,9 @@ if __name__ == '__main__':
         assert os.path.exists(forearm_only_images_path)
         forearm_prediction_path = forearm_fix_paths['forearm_only_predictions_dir']
 
-        if not len(glob(os.path.join(forearm_prediction_path, '*.png'))) > 2:
+        if not len(glob(os.path.join(forearm_prediction_path, '*.png'))) > 2 and not args.force_recompute:
+            print(f"Data exists for {sid}. Skipping.")
+        else:
             predictor.predict_from_files(list_of_lists_or_source_folder=forearm_only_images_path,
                                          output_folder_or_list_of_truncated_output_files=forearm_prediction_path,
                                          save_probabilities=False,
@@ -354,7 +365,9 @@ if __name__ == '__main__':
         assert os.path.exists(trunk_only_images_path)
         trunk_prediction_path = forearm_fix_paths['trunk_only_predictions_dir']
 
-        if not len(glob(os.path.join(trunk_prediction_path, '*.png'))) > 2:
+        if not len(glob(os.path.join(trunk_prediction_path, '*.png'))) > 2 and not args.force_recompute:
+            print(f"Data exists for {sid}. Skipping.")
+        else:
             predictor.predict_from_files(list_of_lists_or_source_folder=trunk_only_images_path,
                                          output_folder_or_list_of_truncated_output_files=trunk_prediction_path,
                                          save_probabilities=False,
