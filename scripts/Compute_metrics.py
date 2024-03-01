@@ -133,7 +133,7 @@ def generate_LATEX(metrics, output_folder):
             latex.write(s)
             latex.write('\n')
             for i,model in enumerate(models):
-                s=f'{model} & '
+                s=f'{model.upper()} & '
 
                 sub_df = df.loc[df['model']==model,metrics[metric]]
                 s+=' & '.join(str(round(e, 3)) for e in sub_df.mean())
