@@ -73,6 +73,7 @@ class skeletonFitting(object):
             dJ= torch.tensor(np.zeros((self._batch_size, 24, 3)), device=self._device, requires_grad=False, dtype=self._dtype).reshape(self._batch_size, 24, 3),
             
         )
+        skel_opt_0 = skel_opt.detach_ownership_cuda()
         
         # Prepare batch GT
         gt_bones_batch_list = {bone : self.get_gt_bone_batch(bone) for bone in GT_BONES}
@@ -124,12 +125,16 @@ class skeletonFitting(object):
                                             dJ=skel_opt.dJ,
                                             poses_type='skel', 
                                             skelmesh=True)
+                output_0 = self._skel_layer.forward(poses=skel_opt_0.poses, 
+                                            betas=skel_opt_0.betas, 
+                                            trans=skel_opt_0.trans, 
+                                            dJ=skel_opt_0.dJ,
+                                            poses_type='skel', 
+                                            skelmesh=True)
         mv = MeshViewer()
-        for bone in colour_bones:
-            mv.create_pointcloud(points=gt_bones_batch_list[bone].points[self._watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
-        mv.update_mesh(vertices=output.skel_verts[self._watch_job].cpu().numpy(), faces=self._skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR[self._skel_layer.gender], mesh_name="skel_mesh")
-        mv.create_pointcloud(points=output.joints[self._watch_job].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
-        print("Sowing final result")
+        MeshViewer.render_live_viewer(mv, output=output, skel_layer=self._skel_layer, watch_job=self._watch_job, gt_bones_batch_dict=gt_bones_batch_list, output_0=output_0)        
+        print("Showing final result")
+        mv.close_viewer()
         
     def eval_optim():
         return

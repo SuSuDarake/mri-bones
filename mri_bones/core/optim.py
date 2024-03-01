@@ -25,10 +25,6 @@ import pickle
 from pytorch3d.structures import Meshes
 
 
-
-    
-
-
 @torch.no_grad
 def precompute_skel_bone_masks(device, gender):
     skel_bone_masks = {}
@@ -78,11 +74,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
     # Instantiate meshViewer
     if visualize:
         mv = MeshViewer()
-        for bone in colour_bones:
-            mv.create_pointcloud(points=gt_bones_batch_dict[bone].points[watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
-        mv.update_mesh(vertices=output.skel_verts[watch_job].cpu().numpy(), faces=skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR[skel_layer.gender], mesh_name="skel_mesh")
-        mv.create_pointcloud(points=output.joints[watch_job].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
-        #mv.create_pointcloud(points=output.skel_verts[watch_job][sacrum_vert_mask_female].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
+        MeshViewer.render_live_viewer(mv, output=output, skel_layer=skel_layer, watch_job=watch_job, gt_bones_batch_dict=gt_bones_batch_dict)
        
     #========================================================================================= 
     # Transform to torch
@@ -186,7 +178,8 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 if(debug and visualize):
                     mv.create_pointcloud(points=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']][watch_job].detach().cpu().numpy(), color=(0.,1.,0.), radius=0.002, pcd_name='debug skel')
                     mv.create_pointcloud(points=gt_bones_batch_dict_[bone].points_padded()[watch_job].cpu().numpy(), color=(0.,0.,1.), radius=0.002, pcd_name='debug bon')
-                
+                    mv.update_mesh(vertices=output.skin_verts[watch_job].cpu().numpy(), faces=skel_layer.skin_f.cpu().numpy(), color=(1., 0.7, 0.8, 0.1), mesh_name="skin_mesh")
+
             # Save first iteration for comparison
             #if(cntr==1):
             #    first_iter_results=results_pack(v2p_dist=v2p_dist.detach().cpu(), p2v_dist=p2v_dist.detach().cpu())
@@ -273,11 +266,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             
             if(visualize):
                 # Uppdate skel mesh
-                mv.update_mesh(vertices=output.skel_verts[watch_job].clone().detach().cpu().numpy(), 
-                            faces=skel_layer.skel_f.detach().cpu().numpy(), 
-                            color=SKEL_COLOR[skel_layer.gender], mesh_name="skel_mesh")
-                # Update joints
-                mv.create_pointcloud(points=output.joints[watch_job].detach().cpu().numpy(), color=(1.,0.,0.), pcd_name='joints', radius=0.01)
+                MeshViewer.render_live_viewer(mv, output=output, skel_layer=skel_layer, watch_job=watch_job, gt_bones_batch_dict=None)
             
             print('Step: {:05d} | total_loss stage = {:.6f}{}'.format(cntr, loss, loss_str))
             return loss

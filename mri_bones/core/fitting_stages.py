@@ -135,11 +135,85 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
             }
             ]
             ,
+        "optim_JointsDisplacement_Poses_Betas_hierarchical":
+            [
+            {
+            'id': 0,
+            'optimizer': default_optimizer,
+            'num_steps': 5, # change this (num _steps)? no do another thing
+            'bones': ['Humerus', "Radius-Ulna"], #"Radius-Ulna", "Pelvis", "Tibia-Fibula", "Femur"
+            'weights':
+            {
+                'w_s2m_full':0.0,
+                'w_m2s_full': 0.0,
+
+                'w_s2m_per_part': 0.0,
+                'w_m2s_per_part': 0.0,
+
+                'w_p2v_per_part': 5.0,
+                'w_v2p_per_part': 0.0,
+            },
+            'freeze_rest': True,
+            'rho_s2m': 0.01,
+            'rho_m2s': 0.01,
+            'rho_p2p': 0.01,
+            'opt': [dJ, poses, betas,]
+            },
+            {
+                'id': 1,
+                'optimizer': default_optimizer,
+                'num_steps': 5,
+                'bones': ['Pelvis'],
+                'weights':
+                {
+                    'w_s2m_full':0.0,
+                    'w_m2s_full': 0.0,
+
+                    'w_s2m_per_part': 0.0,
+                    'w_m2s_per_part': 0.0,
+
+                    'w_p2v_per_part': 5.0,
+                    'w_v2p_per_part': 0.0,
+                    
+                    'w_dJ': 1.,
+                },
+                'freeze_rest': True,
+                'rho_s2m': 0.01,
+                'rho_m2s': 0.01,
+                'rho_p2p': 0.01,
+                'opt': [dJ, poses, betas, ]
+            },
+            {
+                'id': 2,
+                'optimizer': default_optimizer,
+                'num_steps': 5,
+                'bones': ["Tibia-Fibula", "Femur"],
+                'weights':
+                {
+                    'w_s2m_full':0.0,
+                    'w_m2s_full': 0.0,
+
+                    'w_s2m_per_part': 0.0,
+                    'w_m2s_per_part': 0.0,
+
+                    'w_p2v_per_part': 5.0,
+                    'w_v2p_per_part': 0.0,
+                    
+                    'w_dJ': 0.,
+                },
+                'freeze_rest': True,
+                'rho_s2m': 0.01,
+                'rho_m2s': 0.01,
+                'rho_p2p': 0.01,
+                'opt': [dJ, poses, betas, ]
+            },
+            ]
+        ,
         "optim_JointsDisplacement_Poses_Betas":
             [{
                 'id': 0,
                 'optimizer': default_optimizer,
-                'num_steps': 1, # change this (num _steps)? no do another thing
+                'num_steps': 10, # change this (num _steps)? no do another thing
                 'bones': ['Humerus', "Radius-Ulna", "Pelvis", "Tibia-Fibula", "Femur"],
                 'weights':
                 {
@@ -152,10 +226,11 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
                     'w_p2v_per_part': 5.0,
                     'w_v2p_per_part': 0.0,
                     
-                    'w_betas': 1.,
+                    #'w_betas': 1.,
                     'w_dJ': 1e4,
-                    'w_betas_prev': 1.,
+                    #'w_betas_prev': 1.,
                 },
+                'freeze_rest': True,
                 'rho_s2m': 0.01,
                 'rho_m2s': 0.01,
                 'rho_p2p': 0.01,
