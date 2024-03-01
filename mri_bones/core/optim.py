@@ -18,7 +18,11 @@ from mri_bones.core.fitting_stages import get_fitting_stages, param_pack ,result
 from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance, GMoF, auto_regularizer
 from mri_bones.utils.misc import profile_each_line
 
+from skel.skel_model import SKELOutput
+
+
 import warnings
+from dataclasses import dataclass, asdict
 import torch
 import numpy as np
 import pickle
@@ -54,9 +58,6 @@ def precompute_skel_bone_masks(device, gender):
 def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device,debug):
     print("Preparing Optim")
     print("===============================================================================================")
-    # Instantiate meshviewer and add elements from pointclouds
-    # Save initial skel
-    skel_opt_prev = skel_opt.detach_ownership_cuda()
     
     # Done once per launch    
     SKEL_BONE_SEG = precompute_skel_bone_masks('cuda', skel_layer.gender)
@@ -71,7 +72,10 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                                         dJ=skel_opt.dJ,
                                         poses_type='skel', 
                                         skelmesh=True)
-    # Instantiate meshViewer
+    # Save initial skel
+    skel_opt_prev = skel_opt.detach_ownership_cuda()
+    skin_prev = output.skin_verts.detach().clone()
+    # Instantiate meshviewer and add elements from pointclouds
     if visualize:
         mv = MeshViewer()
         MeshViewer.render_live_viewer(mv, output=output, skel_layer=skel_layer, watch_job=watch_job, gt_bones_batch_dict=gt_bones_batch_dict)
@@ -214,6 +218,13 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
 
             loss += shape_loss
             loss_str += ', dJ reg: {:.4f}'.format(shape_loss.item())
+            
+        if('w_skin' in weights and weights['w_skin']>0.):
+            skin_diff = torch.norm(output.skin_verts[watch_job] - skin_prev[watch_job], dim=1)
+            skin_loss = auto_regularizer(skin_diff) * weights['w_skin']
+
+            loss += skin_loss
+            loss_str += ', skin reg: {:.4f}'.format(skin_loss.item())
         
               
         #==================================================================================

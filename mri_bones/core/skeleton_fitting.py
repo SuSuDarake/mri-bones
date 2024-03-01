@@ -22,6 +22,7 @@ import pandas as pd
 import torch.nn.functional as F
 from pytorch3d.structures import Meshes, Pointclouds
 import json
+from dataclasses import dataclass, asdict
 
 from mri_bones.utils.process_geom import open_pcd_from_path_batch, merge_pointclouds_from_paths, rudim_pointcloud
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, skel_joints_name
@@ -131,6 +132,11 @@ class skeletonFitting(object):
                                             dJ=skel_opt_0.dJ,
                                             poses_type='skel', 
                                             skelmesh=True)
+        # Loop over parameters
+        for (key, value), (_, value_0) in zip(asdict(skel_opt).items(), asdict(skel_opt_0).items()):
+            if(value is not None):
+                print(f" {key}_diff: {(value - value_0).detach().cpu().numpy()}")
+            
         mv = MeshViewer()
         MeshViewer.render_live_viewer(mv, output=output, skel_layer=self._skel_layer, watch_job=self._watch_job, gt_bones_batch_dict=gt_bones_batch_list, output_0=output_0)        
         print("Showing final result")
