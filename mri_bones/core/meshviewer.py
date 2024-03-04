@@ -20,6 +20,11 @@ from __future__ import division
 import numpy as np
 import trimesh
 import pyrender
+from mri_bones.utils.bones import colour_bones, SKEL_COLOR
+
+# Fixes patchify material and inconsistent alpha channels on smaller monitor (why dunno, probably an out of date backend of openGL)
+import os
+os.environ["PYOPENGL_PLATFORM"] = "osmesa"
 
 # Adapted from https://pytorch3d.readthedocs.io/en/latest/_modules/pytorch3d/renderer/cameras.html#look_at_rotation
 def look_at_rotation(
@@ -120,6 +125,8 @@ class MeshViewer(object):
                 metallicFactor=0.0,
                 alphaMode='BLEND',
                 baseColorFactor=color)
+            mesh = self.mesh_constructor(vertices, faces)
+            return self.trimesh_to_pymesh(mesh, material=material)
             
         mesh = self.mesh_constructor(vertices, faces, vertex_colors=(color*255).reshape(-1,4).astype(int))
         return self.trimesh_to_pymesh(mesh, material=material)
@@ -162,4 +169,33 @@ class MeshViewer(object):
             color = self.body_color
         self.scene.add(mesh, name=mesh_name)
         self.viewer.render_lock.release()
+        
+    @staticmethod
+    def render_live_viewer(mv, output=None, skel_layer=None, watch_job=0, gt_bones_batch_dict=None, output_0=None)-> None:
+        if(gt_bones_batch_dict is not None):
+            for bone in colour_bones:
+                mv.create_pointcloud(points=gt_bones_batch_dict[bone].points[watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
+        if(output is not None):
+            # Skin colour to override patchy material
+            skin_color = np.repeat([[1., 0.7, 0.8, 0.1]], output.skin_verts[watch_job].shape[0], 0)
+            mv.update_mesh(vertices=output.skel_verts[watch_job].cpu().detach().numpy(), faces=skel_layer.skel_f.cpu().detach().numpy(), color=SKEL_COLOR[skel_layer.gender], mesh_name="skel_mesh")
+            mv.create_pointcloud(points=output.joints[watch_job].cpu().detach().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
+            mv.update_mesh(vertices=output.skin_verts[watch_job].cpu().detach().numpy(), faces=skel_layer.skin_f.cpu().detach().numpy(), color=skin_color, mesh_name="skin_mesh")
+            #mv.create_pointcloud(points=output.skel_verts[watch_job][sacrum_vert_mask_female].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)   
+        if(output_0 is not None):
+            #  Turning interactive mode off by force
+            import matplotlib
+            matplotlib.use('Agg')
+            import matplotlib.cm as cm; 
+            import matplotlib.pyplot as plt; 
+            
+            norm = plt.Normalize(); 
+            offset = np.array([[0., -1.5, 0.]])
+            diff_val = np.linalg.norm(output.skin_verts[watch_job].cpu().detach().numpy() - output_0.skin_verts[watch_job].cpu().detach().numpy(), axis=1)
+            print(f"min: {diff_val.min()}, max: {diff_val.max()}")
+            diff_color=cm.jet(norm(diff_val)) 
+            mv.update_mesh(
+                vertices=output.skin_verts[watch_job].cpu().detach().numpy() + offset, 
+                faces=skel_layer.skin_f.cpu().detach().numpy(), 
+                color=diff_color, mesh_name="skin_mesh_diff")
 

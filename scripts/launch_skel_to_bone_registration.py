@@ -27,12 +27,16 @@ from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job, exception_handle_factory
 
 @exception_handle_factory(debug=True)
-def per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device='cpu', log=None):
-    skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=visualize)
+def per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device='cpu', log=None, eval=False, force=False):
+    skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=visualize, force=force)
     skel_fit.fit_skel_bones(optim_type=optim_config)
+        
+    if(eval):
+        print("Running eval ...")
+        skel_fit.eval_optim()
 
 
-def main(dataset_path, sequence_id, output_folder, optim_config, description, threads, debug, gender, batch_size, start_from, watch_job, visualize, device='cpu'):
+def main(dataset_path, sequence_id, output_folder, optim_config, description, threads, debug, gender, eval, batch_size, start_from, watch_job, visualize, force, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
@@ -74,8 +78,10 @@ def main(dataset_path, sequence_id, output_folder, optim_config, description, th
         print(f"Running batch {batch}")
         print()
         # Run wrapper for batch optim
-        per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device, log)
-    
+        per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device, log, eval, force)
+            
+            
+            
     # CLose log
     log.close()
     return None
@@ -100,8 +106,10 @@ if __name__ == "__main__":
     parser.add_argument("--threads", "-t", type=int, default=1, required=False)
     parser.add_argument("--batch_size", "-bs", type=int, default=2, required=False)
     parser.add_argument("--debug", action="store_true", required=False)
+    parser.add_argument("--eval", action="store_true", required=False)
     parser.add_argument("--visualize", action="store_true", required=False)
-    parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this sequence_id to avoid needless recomputing of metrics and such")
+    parser.add_argument("--force", action="store_true", required=False)
+    parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="Start from this sequence_id to avoid needless recomputing of metrics and such")
     parser.add_argument("--watch_job", "-wj", type=int, default=0, required=False, help="Visualize this job in the batch")
     
     args = parser.parse_args()

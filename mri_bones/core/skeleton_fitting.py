@@ -22,6 +22,7 @@ import pandas as pd
 import torch.nn.functional as F
 from pytorch3d.structures import Meshes, Pointclouds
 import json
+from dataclasses import dataclass, asdict
 
 from mri_bones.utils.process_geom import open_pcd_from_path_batch, merge_pointclouds_from_paths, rudim_pointcloud
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, skel_joints_name
@@ -36,7 +37,7 @@ from deps.SKEL.skel.skel_model import SKEL, ModelOutput
 GT_BONES = colour_bones.keys()
 
 class skeletonFitting(object):
-    def __init__(self, dataset_path, batch: List[_job], output_folder, description, threads, debug, watch_job, device='cpu', visualize: bool=False, dtype=torch.float32) -> None:
+    def __init__(self, dataset_path, batch: List[_job], output_folder, description, threads, debug, watch_job, device='cpu', visualize: bool=False, dtype=torch.float32, force=False) -> None:
         self._dataset_path =  dataset_path
         self._batch =  batch
         self._output_folder =  output_folder
@@ -48,6 +49,7 @@ class skeletonFitting(object):
         self._visualize = visualize
         self._batch_size= len(batch)
         self._gt_pc_paths = {}
+        self._force = force
         self._watch_job = watch_job
         self._skel_layer = SKEL(
             model_path = f"deps/SKEL/models/skel_models_v1.1",
@@ -59,11 +61,25 @@ class skeletonFitting(object):
         # Manage folders
         self.make_dirs()
         
+        
+    def check_skippable(self,):
+        # Check if batch is skippable
+        key = 'skel_opt'
+        self._skippable = False
+        batch_results_path = [os.path.exists(self.get_optim_results_out_path_list(key=key, id=i)[0]) for i in range(self._batch_size)]
+        if(all(batch_results_path) and not self._force):
+            self._skippable = True
     
     #@exception_handle 
     def fit_skel_bones(self, optim_type: str):
         # Prepare data
         self._optim_type = optim_type
+        # Check skippable
+        self.check_skippable()
+        if(self._skippable):
+            print("Batch skipped! Use force ..")
+            return
+        
         # prepare non-optimzable/init skel params/ joint distances
         skel_sequences = [np.load(os.path.join(self.get_skel_out_path(i), "skel_seq.pkl"), allow_pickle=True) for i in range(self._batch_size)]
         skel_opt = param_pack(
@@ -73,6 +89,7 @@ class skeletonFitting(object):
             dJ= torch.tensor(np.zeros((self._batch_size, 24, 3)), device=self._device, requires_grad=False, dtype=self._dtype).reshape(self._batch_size, 24, 3),
             
         )
+        skel_opt_0 = skel_opt.detach_ownership_cuda()
         
         # Prepare batch GT
         gt_bones_batch_list = {bone : self.get_gt_bone_batch(bone) for bone in GT_BONES}
@@ -111,28 +128,94 @@ class skeletonFitting(object):
         #================================================================================================
         # Show final results in one skel
         # Forward skel with joints locations
-        import warnings
-        from mri_bones.core.meshviewer import MeshViewer
-        from mri_bones.utils.bones import SKEL_COLOR
+        if(self._visualize or True):
+            import warnings
+            from mri_bones.core.meshviewer import MeshViewer
+            from mri_bones.utils.bones import SKEL_COLOR
 
-        with torch.no_grad():
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                output = self._skel_layer.forward(poses=skel_opt.poses, 
-                                            betas=skel_opt.betas, 
-                                            trans=skel_opt.trans, 
-                                            dJ=skel_opt.dJ,
-                                            poses_type='skel', 
-                                            skelmesh=True)
-        mv = MeshViewer()
-        for bone in colour_bones:
-            mv.create_pointcloud(points=gt_bones_batch_list[bone].points[self._watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
-        mv.update_mesh(vertices=output.skel_verts[self._watch_job].cpu().numpy(), faces=self._skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR[self._skel_layer.gender], mesh_name="skel_mesh")
-        mv.create_pointcloud(points=output.joints[self._watch_job].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
-        print("Sowing final result")
+            with torch.no_grad():
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    output = self._skel_layer.forward(poses=skel_opt.poses, 
+                                                betas=skel_opt.betas, 
+                                                trans=skel_opt.trans, 
+                                                dJ=skel_opt.dJ,
+                                                poses_type='skel', 
+                                                skelmesh=True)
+                    output_0 = self._skel_layer.forward(poses=skel_opt_0.poses, 
+                                                betas=skel_opt_0.betas, 
+                                                trans=skel_opt_0.trans, 
+                                                dJ=skel_opt_0.dJ,
+                                                poses_type='skel', 
+                                                skelmesh=True)
+            # Loop over parameters
+            for (key, value), (_, value_0) in zip(asdict(skel_opt).items(), asdict(skel_opt_0).items()):
+                if(value is not None):
+                    print(f" {key}_diff: {(value - value_0).detach().cpu().numpy()}")
+                
+            mv = MeshViewer()
+            MeshViewer.render_live_viewer(mv, output=output, skel_layer=self._skel_layer, watch_job=self._watch_job, gt_bones_batch_dict=gt_bones_batch_list, output_0=output_0)        
+            print("Showing final result")
+            mv.close_viewer()
         
-    def eval_optim():
-        return
+    def eval_optim(self,):
+        # Read results
+        key = 'skel_opt'
+        batch_results_path = [self.get_optim_results_out_path_list(key=key, id=i)[0] for i in range(self._batch_size)]
+        for file in batch_results_path:
+            skel_opt_result = dict(np.load(file, allow_pickle=True))
+            # prepare non-optimzable/init skel params/ joint distances
+            skel_sequences = [np.load(os.path.join(self.get_skel_out_path(i), "skel_seq.pkl"), allow_pickle=True) for i in range(self._batch_size)]
+            skel_opt = param_pack(
+                poses= torch.tensor(np.concatenate([skel_sequence['poses'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
+                betas= torch.tensor(np.concatenate([skel_sequence['betas'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
+                trans= torch.tensor(np.concatenate([skel_sequence['trans'][0,:] for skel_sequence in skel_sequences]), device=self._device, requires_grad=False).reshape(self._batch_size, -1),
+                dJ= torch.tensor(np.zeros((self._batch_size, 24, 3)), device=self._device, requires_grad=False, dtype=self._dtype).reshape(self._batch_size, 24, 3),
+                
+            )
+            # both param packs
+            skel_opt_0 = skel_opt.detach_ownership_cuda()
+            skel_opt = param_pack(**skel_opt_result).to_torch(device=self._device, dtype=self._dtype)
+            # Prepare batch GT
+            gt_bones_batch_list = {bone : self.get_gt_bone_batch(bone) for bone in GT_BONES}
+            
+            #================================================================================================
+            # Show final results in one skel
+            # Forward skel with joints locations
+            import warnings
+            from mri_bones.core.meshviewer import MeshViewer
+            from mri_bones.utils.bones import SKEL_COLOR
+
+            with torch.no_grad():
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    output = self._skel_layer.forward(poses=skel_opt.poses, 
+                                                betas=skel_opt.betas, 
+                                                trans=skel_opt.trans, 
+                                                dJ=skel_opt.dJ,
+                                                poses_type='skel', 
+                                                skelmesh=True)
+                    output_0 = self._skel_layer.forward(poses=skel_opt_0.poses, 
+                                                betas=skel_opt_0.betas, 
+                                                trans=skel_opt_0.trans, 
+                                                dJ=skel_opt_0.dJ,
+                                                poses_type='skel', 
+                                                skelmesh=True)
+            # Loop over parameters
+            for (key, value), (_, value_0) in zip(asdict(skel_opt).items(), asdict(skel_opt_0).items()):
+                if(value is not None):
+                    print(f" {key}_diff: {(value - value_0).detach().cpu().numpy()}")
+                
+            mv = MeshViewer()
+            MeshViewer.render_live_viewer(mv, output=output, skel_layer=self._skel_layer, watch_job=self._watch_job, gt_bones_batch_dict=gt_bones_batch_list, output_0=output_0)        
+            print("Showing final result")
+            mv.close_viewer()
+            
+            # Compute distances
+                
+
+            print()
+        
         
     def save_results(self, final_results_dict,id):
         # Create directories

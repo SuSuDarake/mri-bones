@@ -73,8 +73,8 @@ def exception_handle_factory(debug=False):
                 ret = func(self, *args, **kwargs)
             except Exception:
                 import traceback
-                batch = kwargs.batch
-                log = kwargs.log
+                #batch = kwargs.batch
+                #log = kwargs.log
                 print("-------------------------------------")
                 print(f"Subject is skipped.")
                 print("CAUSE:")
@@ -84,14 +84,14 @@ def exception_handle_factory(debug=False):
                 print("-------------------------------------")
                 
                 print("-------------------------------------")
-                print(f"batch {batch} is skipped.")
+                #print(f"batch {batch} is skipped.")
                 print("CAUSE:")
                 print(traceback.format_exc())
                 print("CONTINUING :)")
                 ret = False
                 print("-------------------------------------")
-                log.write(f"Batch {batch} unsuccessful - SKIPPED \n CAUSE: {traceback.format_exc()}")
-                log.flush()            
+                #log.write(f"Batch {batch} unsuccessful - SKIPPED \n CAUSE: {traceback.format_exc()}")
+                #log.flush()            
             # return args
             return ret
         return wrap if not debug else func

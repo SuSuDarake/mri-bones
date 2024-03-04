@@ -18,15 +18,15 @@ from mri_bones.core.fitting_stages import get_fitting_stages, param_pack ,result
 from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance, GMoF, auto_regularizer
 from mri_bones.utils.misc import profile_each_line
 
+from skel.skel_model import SKELOutput
+
+
 import warnings
+from dataclasses import dataclass, asdict
 import torch
 import numpy as np
 import pickle
 from pytorch3d.structures import Meshes
-
-
-
-    
 
 
 @torch.no_grad
@@ -58,9 +58,6 @@ def precompute_skel_bone_masks(device, gender):
 def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device,debug):
     print("Preparing Optim")
     print("===============================================================================================")
-    # Instantiate meshviewer and add elements from pointclouds
-    # Save initial skel
-    skel_opt_prev = skel_opt.detach_ownership_cuda()
     
     # Done once per launch    
     SKEL_BONE_SEG = precompute_skel_bone_masks('cuda', skel_layer.gender)
@@ -75,14 +72,13 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                                         dJ=skel_opt.dJ,
                                         poses_type='skel', 
                                         skelmesh=True)
-    # Instantiate meshViewer
+    # Save initial skel
+    skel_opt_prev = skel_opt.detach_ownership_cuda()
+    skin_prev = output.skin_verts.detach().clone()
+    # Instantiate meshviewer and add elements from pointclouds
     if visualize:
         mv = MeshViewer()
-        for bone in colour_bones:
-            mv.create_pointcloud(points=gt_bones_batch_dict[bone].points[watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
-        mv.update_mesh(vertices=output.skel_verts[watch_job].cpu().numpy(), faces=skel_layer.skel_f.cpu().numpy(), color=SKEL_COLOR[skel_layer.gender], mesh_name="skel_mesh")
-        mv.create_pointcloud(points=output.joints[watch_job].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
-        #mv.create_pointcloud(points=output.skel_verts[watch_job][sacrum_vert_mask_female].cpu().numpy(), color=(1.,0.,0., 1.), pcd_name='joints', radius=0.01)
+        MeshViewer.render_live_viewer(mv, output=output, skel_layer=skel_layer, watch_job=watch_job, gt_bones_batch_dict=gt_bones_batch_dict)
        
     #========================================================================================= 
     # Transform to torch
@@ -186,7 +182,8 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
                 if(debug and visualize):
                     mv.create_pointcloud(points=output.skel_verts[:, SKEL_BONE_SEG[bone]['mask_v']][watch_job].detach().cpu().numpy(), color=(0.,1.,0.), radius=0.002, pcd_name='debug skel')
                     mv.create_pointcloud(points=gt_bones_batch_dict_[bone].points_padded()[watch_job].cpu().numpy(), color=(0.,0.,1.), radius=0.002, pcd_name='debug bon')
-                
+                    mv.update_mesh(vertices=output.skin_verts[watch_job].cpu().numpy(), faces=skel_layer.skin_f.cpu().numpy(), color=(1., 0.7, 0.8, 0.1), mesh_name="skin_mesh")
+
             # Save first iteration for comparison
             #if(cntr==1):
             #    first_iter_results=results_pack(v2p_dist=v2p_dist.detach().cpu(), p2v_dist=p2v_dist.detach().cpu())
@@ -221,6 +218,22 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
 
             loss += shape_loss
             loss_str += ', dJ reg: {:.4f}'.format(shape_loss.item())
+            
+        if('w_skin' in weights and weights['w_skin']>0.):
+            skin_diff = torch.norm(output.skin_verts[watch_job] - skin_prev[watch_job], dim=1)
+            skin_loss = auto_regularizer(skin_diff) * weights['w_skin']
+
+            loss += skin_loss
+            loss_str += ', skin reg: {:.4f}'.format(skin_loss.item())
+            
+        if('w_skin_free' in weights and weights['w_skin_free']>0.):
+            v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
+                                                                                        x=output.skin_verts[watch_job].unsqueeze(0),
+                                                                                        y=skin_prev[watch_job].unsqueeze(0))
+            skin_free_loss = ((v2p_dist_sqr + p2v_dist_sqr)/2).sum() * weights['w_skin_free']
+
+            loss += skin_free_loss
+            loss_str += ', skin free loss: {:.4f}'.format(skin_free_loss.item())
         
               
         #==================================================================================
@@ -273,11 +286,7 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             
             if(visualize):
                 # Uppdate skel mesh
-                mv.update_mesh(vertices=output.skel_verts[watch_job].clone().detach().cpu().numpy(), 
-                            faces=skel_layer.skel_f.detach().cpu().numpy(), 
-                            color=SKEL_COLOR[skel_layer.gender], mesh_name="skel_mesh")
-                # Update joints
-                mv.create_pointcloud(points=output.joints[watch_job].detach().cpu().numpy(), color=(1.,0.,0.), pcd_name='joints', radius=0.01)
+                MeshViewer.render_live_viewer(mv, output=output, skel_layer=skel_layer, watch_job=watch_job, gt_bones_batch_dict=None)
             
             print('Step: {:05d} | total_loss stage = {:.6f}{}'.format(cntr, loss, loss_str))
             return loss
