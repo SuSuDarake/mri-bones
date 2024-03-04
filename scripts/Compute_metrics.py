@@ -123,15 +123,25 @@ def generate_LATEX(metrics, output_folder):
     for metric in metrics.keys():
         with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'w') as latex:
             latex.write('\\begin{table}[]\n')
+            latex.write('\\centering\n')
             latex.write('\\begin{tabular}{@{}ccccc@{}}\n')
             latex.write('\\toprule\n')
         df = pd.read_csv(os.path.join(output_folder,f'{metric}.csv'),index_col=0)
         with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'a') as latex:
-            s=' & '
-            s+=' & '.join([e.replace('_',' ') for e in df.columns[2:]])
-            s+=r" \\ \midrule"
-            latex.write(s)
-            latex.write('\n')
+            if metric == 'distance':
+                s=r" & \multicolumn{2}{c}{Pointcloud to mesh} & \multicolumn{2}{c}{Mesh to pointcloud} \\ \midrule"
+                s+='\n'
+                latex.write(s)
+                s=r'Statistic & Mean & Max & Mean & Max \\'
+                s+='\n'
+                latex.write(s)
+
+            else:
+                s=' & '
+                s+=' & '.join([e.replace('_',' ') for e in df.columns[2:]])
+                s+=r" \\ \midrule"
+                latex.write(s)
+                latex.write('\n')
             for i,model in enumerate(models):
                 s=f'{model.upper()} & '
 
@@ -175,6 +185,7 @@ if __name__ == "__main__":
     parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this sequence_id to avoid needless recomputing of metrics and such")
     
     args = parser.parse_args()
+    # Store the name of the dataframe columns of interest
     metrics = {'distance':['s2m_mean', 's2m_max', 'm2s_mean', 'm2s_max'],}
     
     # Add device
