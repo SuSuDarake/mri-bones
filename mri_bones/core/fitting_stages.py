@@ -34,6 +34,21 @@ default_optimizer= {
                     'line_search_fn': 'strong_wolfe',
                     'tolerance_change': 1e-6 if 'FASTER_OPT' not in os.environ else 1.,
                 }
+
+default_weights = {
+                'w_s2m_full':0.0,
+                'w_m2s_full': 0.0,
+
+                'w_s2m_per_part': 0.0,
+                'w_m2s_per_part': 0.0,
+
+                'w_p2v_per_part': 5.0,
+                'w_v2p_per_part': 0.0,
+                
+                'w_skin': 1.0,
+                'w_dJ': 1e4,
+
+            }
 #==========================================================================
 # Mono stage for now
 # Conformant with pack dataclass
@@ -141,7 +156,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
             'id': 0,
             'optimizer': default_optimizer,
             'num_steps': 5, # change this (num _steps)? no do another thing
-            'bones': ['Humerus', "Radius-Ulna"], #"Radius-Ulna", "Pelvis", "Tibia-Fibula", "Femur"
+            'bones': ['Pelvis'],
             'weights':
             {
                 'w_s2m_full':0.0,
@@ -163,7 +178,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
                 'id': 1,
                 'optimizer': default_optimizer,
                 'num_steps': 5,
-                'bones': ['Pelvis'],
+                'bones': ['Humerus', "Radius-Ulna"],
                 'weights':
                 {
                     'w_s2m_full':0.0,
@@ -227,7 +242,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
                     'w_v2p_per_part': 0.0,
                     
                     #'w_betas': 1.,
-                    'w_dJ': 1e4,
+                    #'w_dJ': 1e4,
                     #'w_betas_prev': 1.,
                 },
                 'freeze_rest': True,
@@ -256,7 +271,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
                     #'w_betas': 1.,
                     #'w_dJ': 1e4,
                     #'w_betas_prev': 1.,
-                    #'w_skin': 1.0,
+                    'w_skin': 1.0,
                 },
                 'freeze_rest': True,
                 'rho_s2m': 0.01,
@@ -264,6 +279,57 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
                 'rho_p2p': 0.01,
                 'opt': [dJ, poses, betas,]
             }],
+        "optim_JointsDisplacement_Poses_Betas_with_skin_regularization_hierarchical":
+            [
+            {
+            'id': 0,
+            'optimizer': default_optimizer,
+            'num_steps': 5, # change this (num _steps)? no do another thing
+            'bones': ['Pelvis'],
+            'weights': default_weights,
+            'freeze_rest': False,
+            'rho_s2m': 0.01,
+            'rho_m2s': 0.01,
+            'rho_p2p': 0.01,
+            'opt': [dJ, poses, betas,]
+            },
+            {
+                'id': 1,
+                'optimizer': default_optimizer,
+                'num_steps': 5,
+                'bones': ['Humerus', "Radius-Ulna"],
+                'weights': default_weights,
+                'freeze_rest': False,
+                'rho_s2m': 0.01,
+                'rho_m2s': 0.01,
+                'rho_p2p': 0.01,
+                'opt': [dJ, poses, betas, ]
+            },
+            {
+                'id': 2,
+                'optimizer': default_optimizer,
+                'num_steps': 5,
+                'bones': ["Tibia-Fibula", "Femur"],
+                'weights': default_weights,
+                'freeze_rest': False,
+                'rho_s2m': 0.01,
+                'rho_m2s': 0.01,
+                'rho_p2p': 0.01,
+                'opt': [dJ, poses, betas, ]
+            },
+            {
+            'id': 3,
+            'optimizer': default_optimizer,
+            'num_steps': 10, # change this (num _steps)? no do another thing
+            'bones': ['Pelvis', 'Humerus', "Radius-Ulna", "Tibia-Fibula", "Femur"],
+            'weights': default_weights,
+            #'freeze_rest': False,
+            'rho_s2m': 0.01,
+            'rho_m2s': 0.01,
+            'rho_p2p': 0.01,
+            'opt': [dJ, poses, betas,]
+            },
+            ],
         "optim_JointsDisplacement":
         [{
             'id': 0,
@@ -326,6 +392,7 @@ class generic_pack(Mapping):
                 setattr(cls, field.name, getattr(self, field.name).detach())
         return cls
     
+    # https://pytorch.org/blog/how-computational-graphs-are-executed-in-pytorch/
     def detach_ownership_cuda(self,):
         cls = type(self)()
         cls_fields: Tuple[Field, ...] = fields(self.__class__)
@@ -334,6 +401,16 @@ class generic_pack(Mapping):
             if getattr(self, field.name) is not None:
                 setattr(cls, field.name, getattr(self, field.name).detach().clone())
         return cls
+    
+    def to_torch(self,device='cpu', dtype=torch.float32):
+        cls = type(self)()
+        cls_fields: Tuple[Field, ...] = fields(self.__class__)
+        for field in cls_fields:
+            # This check is to avoid fields annotated with other types than torch.tensor
+            if getattr(self, field.name) is not None and getattr(self, field.name).dtype.name is not 'object':
+                setattr(cls, field.name, torch.tensor(getattr(self, field.name), device=device, dtype=dtype))
+        return cls
+    
     
     def save(self, filename):
         np.savez(filename, **asdict(self))
