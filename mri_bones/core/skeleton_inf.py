@@ -216,6 +216,7 @@ class skeletonInference(object):
             combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]]) 
             # Launsh comparisons (in distance)
             s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_osso, pcd=combined_pcd_gt, type='m2p', device=self._device)
+            s2m_distance, m2s_distance = torch.sqrt(s2m_distance), torch.sqrt(m2s_distance)
             s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
             data_struct.append({
                 'bone': bone,
@@ -223,6 +224,7 @@ class skeletonInference(object):
                 'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
                 })
             s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_skel, pcd=combined_pcd_gt, type='m2p', device=self._device)
+            s2m_distance, m2s_distance = torch.sqrt(s2m_distance), torch.sqrt(m2s_distance)
             s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
             data_struct.append({
                 'bone': bone,
@@ -230,6 +232,7 @@ class skeletonInference(object):
                 'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
                 })
             s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_new_skel, pcd=combined_pcd_gt, type='m2p', device=self._device)
+            s2m_distance, m2s_distance = torch.sqrt(s2m_distance), torch.sqrt(m2s_distance)
             s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
             data_struct.append({
                 'bone': bone,
