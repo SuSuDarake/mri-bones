@@ -225,6 +225,15 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
 
             loss += skin_loss
             loss_str += ', skin reg: {:.4f}'.format(skin_loss.item())
+            
+        if('w_skin_free' in weights and weights['w_skin_free']>0.):
+            v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
+                                                                                        x=output.skin_verts[watch_job].unsqueeze(0),
+                                                                                        y=skin_prev[watch_job].unsqueeze(0))
+            skin_free_loss = ((v2p_dist_sqr + p2v_dist_sqr)/2).sum() * weights['w_skin_free']
+
+            loss += skin_free_loss
+            loss_str += ', skin free loss: {:.4f}'.format(skin_free_loss.item())
         
               
         #==================================================================================

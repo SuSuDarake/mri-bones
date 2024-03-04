@@ -37,7 +37,7 @@ from deps.SKEL.skel.skel_model import SKEL, ModelOutput
 GT_BONES = colour_bones.keys()
 
 class skeletonFitting(object):
-    def __init__(self, dataset_path, batch: List[_job], output_folder, description, threads, debug, watch_job, device='cpu', visualize: bool=False, dtype=torch.float32) -> None:
+    def __init__(self, dataset_path, batch: List[_job], output_folder, description, threads, debug, watch_job, device='cpu', visualize: bool=False, dtype=torch.float32, force=False) -> None:
         self._dataset_path =  dataset_path
         self._batch =  batch
         self._output_folder =  output_folder
@@ -49,6 +49,7 @@ class skeletonFitting(object):
         self._visualize = visualize
         self._batch_size= len(batch)
         self._gt_pc_paths = {}
+        self._force = force
         self._watch_job = watch_job
         self._skel_layer = SKEL(
             model_path = f"deps/SKEL/models/skel_models_v1.1",
@@ -66,7 +67,7 @@ class skeletonFitting(object):
         key = 'skel_opt'
         self._skippable = False
         batch_results_path = [os.path.exists(self.get_optim_results_out_path_list(key=key, id=i)[0]) for i in range(self._batch_size)]
-        if(all(batch_results_path)):
+        if(all(batch_results_path) and not self._force):
             self._skippable = True
     
     #@exception_handle 
@@ -127,7 +128,7 @@ class skeletonFitting(object):
         #================================================================================================
         # Show final results in one skel
         # Forward skel with joints locations
-        if(self._visualize):
+        if(self._visualize or True):
             import warnings
             from mri_bones.core.meshviewer import MeshViewer
             from mri_bones.utils.bones import SKEL_COLOR
