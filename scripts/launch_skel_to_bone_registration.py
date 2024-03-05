@@ -26,7 +26,9 @@ from mri_bones.core.skeleton_inf import skeletonInference
 from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job, exception_handle_factory
 
-@exception_handle_factory(debug=True)
+#assert "RELEASE" in os.environ, "Specifiy RELEASE mode, 0 or 1"
+
+@exception_handle_factory(debug=False)#bool(os.environ["RELEASE"]))
 def per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device='cpu', log=None, eval=False, force=False):
     skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=visualize, force=force)
     skel_fit.fit_skel_bones(optim_type=optim_config)

@@ -120,7 +120,32 @@ class skeletonFitting(object):
                                             debug=self._debug,)
             # Update params for init
             skel_opt = final_results_list[-1]['skel_opt']
+            
+            
+            
+            
+            #=====================================================================
+            # DEBUG
+            #from mri_bones.core.meshviewer import MeshViewer
+            #import warnings
+            #mv = MeshViewer()
+            #with torch.no_grad():
+            #    with warnings.catch_warnings():
+            #        warnings.simplefilter("ignore")
+            #        output = self._skel_layer.forward(poses=skel_opt.poses, 
+            #                                    betas=skel_opt.betas, 
+            #                                    trans=skel_opt.trans, 
+            #                                    dJ=skel_opt.dJ,
+            #                                    poses_type='skel', 
+            #                                    skelmesh=True)
+            #MeshViewer.render_live_viewer(mv, output=output, skel_layer=self._skel_layer, watch_job=self._watch_job, gt_bones_batch_dict=gt_bones_batch_list)        
+            #mv.close_viewer()
+            #=====================================================================
 
+            
+            
+            
+            
             
         # Save output parameters to respective files
         self.save_results(final_results_dict=final_results_list[-1], id=0)
@@ -128,7 +153,7 @@ class skeletonFitting(object):
         #================================================================================================
         # Show final results in one skel
         # Forward skel with joints locations
-        if(self._visualize or True):
+        if(self._visualize):
             import warnings
             from mri_bones.core.meshviewer import MeshViewer
             from mri_bones.utils.bones import SKEL_COLOR

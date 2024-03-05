@@ -101,6 +101,24 @@ bone_to_joint_id_correspondances = {
     }
 }
 
+bone_to_rot_correspondances = {
+    "osso": {
+        "Femur": None,
+        "Tibia-Fibula": None,
+        "Pelvis": None,
+        "Humerus": None,
+        "Radius-Ulna": None,
+        "Teeth": None,},
+    "skel": {
+        "Femur": [1, 6],
+        "Tibia-Fibula": [2, 7, 3, 4, 8, 9],
+        "Pelvis": [0, 1, 6],
+        "Humerus": [19, 20, 14, 15,],
+        "Radius-Ulna": [16, 21],
+        "Teeth": None
+    }
+}
+
 prefix = {
     "osso": "img_0_freev_skel_posed_per_parts",
     "osso_smpl": "img_0_freev_skel_posed_per_parts",

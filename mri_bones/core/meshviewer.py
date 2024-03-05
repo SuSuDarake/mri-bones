@@ -24,7 +24,7 @@ from mri_bones.utils.bones import colour_bones, SKEL_COLOR
 
 # Fixes patchify material and inconsistent alpha channels on smaller monitor (why dunno, probably an out of date backend of openGL)
 import os
-os.environ["PYOPENGL_PLATFORM"] = "osmesa"
+#os.environ["PYOPENGL_PLATFORM"] = "osmesa"
 
 # Adapted from https://pytorch3d.readthedocs.io/en/latest/_modules/pytorch3d/renderer/cameras.html#look_at_rotation
 def look_at_rotation(
@@ -174,7 +174,7 @@ class MeshViewer(object):
     def render_live_viewer(mv, output=None, skel_layer=None, watch_job=0, gt_bones_batch_dict=None, output_0=None)-> None:
         if(gt_bones_batch_dict is not None):
             for bone in colour_bones:
-                mv.create_pointcloud(points=gt_bones_batch_dict[bone].points[watch_job].cpu().numpy(), color=colour_bones[bone], pcd_name=bone)
+                mv.create_pointcloud(points=gt_bones_batch_dict[bone].points[watch_job].cpu().numpy(), color=colour_bones[bone], radius=0.003, pcd_name=bone)
         if(output is not None):
             # Skin colour to override patchy material
             skin_color = np.repeat([[1., 0.7, 0.8, 0.1]], output.skin_verts[watch_job].shape[0], 0)
@@ -191,7 +191,12 @@ class MeshViewer(object):
             
             norm = plt.Normalize(); 
             offset = np.array([[0., -1.5, 0.]])
-            diff_val = np.linalg.norm(output.skin_verts[watch_job].cpu().detach().numpy() - output_0.skin_verts[watch_job].cpu().detach().numpy(), axis=1)
+            from mri_bones.geometry.objectives import chamfer_distance
+            
+            _,_,_,_, v2p_dist, p2v_dist = chamfer_distance(
+                                                        x=output.skin_verts[watch_job].unsqueeze(0),
+                                                        y=output_0.skin_verts[watch_job].unsqueeze(0))
+            diff_val = v2p_dist.detach().cpu().numpy()
             print(f"min: {diff_val.min()}, max: {diff_val.max()}")
             diff_color=cm.jet(norm(diff_val)) 
             mv.update_mesh(
