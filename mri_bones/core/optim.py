@@ -226,6 +226,21 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             loss += skin_loss
             loss_str += ', skin reg: {:.4f}'.format(skin_loss.item())
             
+        if('w_scapula_J' in weights and weights['w_scapula_J']>0.):
+            scapula_loss = (skel_opt.dJ[:,19] - skel_opt.dJ[:,20]) + (skel_opt.dJ[:,14] - skel_opt.dJ[:,15])
+            scapula_loss = abs(scapula_loss).sum() * weights['w_scapula_J']
+
+            loss += scapula_loss
+            loss_str += ', scapula loss: {:.4f}'.format(scapula_loss.item())
+            
+        if('w_scapula_rot' in weights and weights['w_scapula_rot']>0.):
+            scapula_loss_r = torch.index_select(skel_opt.poses, dim=1, index=torch.tensor([26,27,28,36,37,38], device=skel_opt.poses.device)) - \
+                torch.index_select(skel_opt_prev.poses, dim=1, index=torch.tensor([26,27,28,36,37,38], device=skel_opt.poses.device))
+            scapula_loss_r = abs(scapula_loss_r).sum() * weights['w_scapula_rot']
+
+            loss += scapula_loss_r
+            loss_str += ', scapula loss rot: {:.4f}'.format(scapula_loss_r.item())
+            
         if('w_skin_free' in weights and weights['w_skin_free']>0.):
             v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
                                                                                         x=output.skin_verts[watch_job].unsqueeze(0),
