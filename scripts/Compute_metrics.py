@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 from tabulate import tabulate
 import pandas as pd
 from datetime import datetime
+import pickle
 import torch
 import numpy as np
 from mri_bones.core.skeleton_inf import skeletonInference
@@ -87,16 +88,21 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
                     just_fit_skel = True
                     skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
                                                 debug, gender, just_fit_skel, device,)
+                    
                     try:
                         distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
-                        data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),metric].values[0],
+                        
+                        
+                        data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),distances.columns.str.contains(metric)].values[0][0],
                                              'model': model,
                                               'bone': bone, })
+                        
                     except Exception as e:
                         print(f" Bone {bone} from subject {sid} from {gender} skipped!")
                         #print(traceback.format_exc())
         df=pd.DataFrame(data[gender])
-        df.rename({'new-skel': 'ours'}, inplace=True)
+        df['model']=df['model'].str.upper()
+        df['model']=df['model'].str.replace('NEW-SKEL','ours')
         # print(tabulate(df, headers='keys', tablefmt='psql'))
         # df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
         sns.set(style="darkgrid")
@@ -121,42 +127,54 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
         #plt.show()
         plt.clf()
 
+
+
 def generate_LATEX(metrics, output_folder):
+    def get_data(gender, metric, model):
+        data=[]
+        for patient in os.listdir(os.path.join(output_folder, gender)):
+            if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results')):
+                continue
+            with open(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{model}.pickle"),'rb') as handle:
+                    p = pickle.load(handle)
+            for key in p.keys():
+                data.extend(p[key])
+        mean, mx, std, median = np.mean(data), np.max(data), np.std(data), np.median(data)
+        return mean, mx, std, median
     models=['skel','osso','new-skel']
     for metric in metrics.keys():
-        with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'w') as latex:
+        with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'w') as latex:
             latex.write('\\begin{table}[]\n')
             latex.write('\\centering\n')
-            latex.write('\\begin{tabular}{@{}ccccccccc@{}}\n')
+            latex.write('\\begin{tabular}{@{}llllllllllll@{}}\n')
             latex.write('\\toprule\n')
-        df_male = pd.read_csv(os.path.join(output_folder,f'{metric}_male.csv'),index_col=0)
-        df_female = pd.read_csv(os.path.join(output_folder,f'{metric}_female.csv'),index_col=0)
-        with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'a') as latex:
+        # df_male = pd.read_csv(os.path.join(output_folder,f'{metric}_male.csv'),index_col=0)
+        # df_female = pd.read_csv(os.path.join(output_folder,f'{metric}_female.csv'),index_col=0)
+        with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
             if metric == 'distance':
-                s=r" & \multicolumn{4}{c}{male} & \multicolumn{4}{c}{female} \\ \midrule"
+                s=r" & \multicolumn{5}{c}{male} & & \multicolumn{5}{c}{female} \\ \cmidrule(lr){2-6} \cmidrule(l){8-12} "
                 s+='\n'
                 latex.write(s)
-                s=r'Statistics & Mean & Max & Std & Median & Mean & Max & Std & Median \\'
+                s=r' & Mean & Max & Std & Median & Mean & Max & Std & Median \\ \midrule'
                 s+='\n'
                 latex.write(s)
 
             else:
                 s=' & '
-                s+=' & '.join([e.replace('_',' ') for e in df_male.columns[2:]])
+                s+=' & '.join([e.replace('_',' ') for e in metrics[metric]])
                 s+=r" \\ \midrule"
                 latex.write(s)
                 latex.write('\n')
             for i,model in enumerate(models):
                 if model=='new-skel':
-                    s='OURS &'
+                    s='ours &'
                 else:
                     s=f'{model.upper()} & '
-
-                sub_df = df_male.loc[df_male['model']==model,metrics[metric]]
-                s+=' & '.join(str(round(e, 1)) for e in sub_df.mean())
+                mean, mx, std, median = get_data('male', 'distance',model)
+                s+=' & '.join(str(round(e, 1)) for e in [mean, mx, std, median])
                 s+=' & '
-                sub_df = df_female.loc[df_female['model']==model,metrics[metric]]
-                s+=' & '.join(str(round(e, 1)) for e in sub_df.mean())
+                mean, mx, std, median = get_data('female', 'distance',model)
+                s+=' & '.join(str(round(e, 1)) for e in [mean, mx, std, median])
                 s+=r" \\ "
                 latex.write(s)
                 if i==len(models)-1:
@@ -164,6 +182,11 @@ def generate_LATEX(metrics, output_folder):
                     latex.write('\\bottomrule')
                 latex.write('\n')
             latex.write('\\end{tabular}\n')
+            if metric == 'distance':
+                latex.write('\\caption{Mean, max, standard deviation and median distances, in mm, \
+                            between the groundtruth pointcloud and the meshes for all studied models.}')
+                
+
             latex.write('\\end{table}\n')
 
 
@@ -197,7 +220,7 @@ if __name__ == "__main__":
     
     args = parser.parse_args()
     # Store the name of the dataframe columns of interest
-    metrics = {'distance':['s2m_mean', 's2m_max', 's2m_std', 's2m_median'],}
+    metrics = {'distance':['mean', 'max', 'std', 'median'],}
     
     # Add device
     #device = 'cpu'

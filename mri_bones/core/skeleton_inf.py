@@ -171,15 +171,11 @@ class skeletonInference(object):
             for arr in data_struct_npz.files:
                 data_struct.append(data_struct_npz[arr].item())
         if type == 'distance' and len(self.gt_pcd)!=0:
-            for elem in [self.osso_distances,self.skel_distances,self.new_skel_distances]:
-                if elem == self.osso_distances:
-                    model = 'OSSO'
-                elif elem == self.skel_distances:
-                    model = 'SKEL'
-                elif elem == self.new_skel_distances:
-                    model = 'NEW_SKEL'
-                with open(os.path.join(self._output_folder,self._gender,self._sequence_id,f"metrics_{type}_{model}.pickle"),'wb') as handle:
-                    pickle.dump(model, handle, protocol=pickle.HIGHEST_PROTOCOL)
+            models = ['osso', 'skel', 'new-skel']
+            for i, elem in enumerate ([self.osso_distances,self.skel_distances,self.new_skel_distances]):
+                model = models[i]
+                with open(os.path.join(self._output_folder,self._gender,self._sequence_id,'results',f"metrics_{type}_{model}.pickle"),'wb') as handle:
+                    pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
             # self.gt_pcd = np.array(self.gt_pcd)
             # all_distances = {'OSSO':self.osso_distances, 'SKEL' : self.skel_distances, 'NEW-SKEL':self.new_skel_distances}
             # self.save_heatmap(all_distances)
