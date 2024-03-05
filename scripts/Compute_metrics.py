@@ -18,7 +18,7 @@ from mri_bones.utils.misc import chunks, _job
 from mri_bones.utils.bones import colour_bones
 
 
-def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, just_fit_skel, batch_size, start_from, device='cpu', metrics=[]):
+def main(dataset_path, sequence_id, force_recompute, output_folder, description, threads, debug, gender, just_fit_skel, batch_size, start_from, device='cpu', metrics=[]):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
@@ -44,8 +44,10 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
     else:
         start_id = 0
     for metric in metrics:
-        if f'{metric}.csv' in os.listdir(output_folder):
-            os.remove(os.path.join(output_folder, f'{metric}.csv'))
+        if f'{metric}_male.csv' in os.listdir(output_folder):
+            os.remove(os.path.join(output_folder, f'{metric}_male.csv'))
+        if f'{metric}_female.csv' in os.listdir(output_folder):
+            os.remove(os.path.join(output_folder, f'{metric}_female.csv'))
     for job in full_list[start_id:]:
         if job.sequence_id not in os.listdir(os.path.join(output_folder,job.gender)):
             continue
@@ -56,14 +58,14 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         print()
         skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device,)
         for metric in metrics:
-            skel_inf.compute_metrics(type=metric)
+            skel_inf.compute_metrics(type=metric, F=force_recompute)
             n=pd.read_csv(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv'),index_col=0,skiprows=1, sep='\t')
-            if f'{metric}.csv' not in os.listdir(output_folder):
-                n.to_csv(os.path.join(output_folder,f'{metric}.csv'))
+            if f'{metric}_{gender_}.csv' not in os.listdir(output_folder):
+                n.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
             else:
-                df=pd.read_csv(os.path.join(output_folder,f'{metric}.csv'),index_col=0)
+                df=pd.read_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'),index_col=0)
                 df=pd.concat([df,n]).reset_index(drop=True)
-                df.to_csv(os.path.join(output_folder,f'{metric}.csv'))
+                df.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
 
 
 def generate_boxplots(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
@@ -93,30 +95,31 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
                     except Exception as e:
                         print(f" Bone {bone} from subject {sid} from {gender} skipped!")
                         #print(traceback.format_exc())
-    df=pd.DataFrame(data['male'])
-    print(tabulate(df, headers='keys', tablefmt='psql'))
-    df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
-    sns.set(style="darkgrid")
-    ax = sns.boxplot(x="bone", 
-                y="distance",
-                hue="model", 
-                palette=["r", "b", "g"],
-                data=df,
-                width=0.6,
-                showmeans=False,
-                showfliers=False)
+        df=pd.DataFrame(data[gender])
+        df.rename({'new-skel': 'ours'}, inplace=True)
+        # print(tabulate(df, headers='keys', tablefmt='psql'))
+        # df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
+        sns.set(style="darkgrid")
+        ax = sns.boxplot(x="bone", 
+                    y="distance",
+                    hue="model", 
+                    palette=["r", "b", "g"],
+                    data=df,
+                    width=0.6,
+                    showmeans=False,
+                    showfliers=False)
 
-    # Add a title
-    plt.title(f"Box Plot of OSSO/SKEL prediction {key} to GT")
+        # Add a title
+        plt.title(f"Box Plot of OSSO/SKEL prediction {key} to GT for {gender}")
 
-    # Add labels to the axes
-    plt.ylabel(f"Distance {metric} in (mm)")
-    plt.xlabel("Bone groups")
-    # Sometimes ou just love Python for doing unhinged stuff like this!
-    #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
-    plt.savefig(os.path.join(output_folder,f"{key}_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
-    #plt.show()
-    plt.clf()
+        # Add labels to the axes
+        plt.ylabel(f"Distance {metric} in (mm)")
+        plt.xlabel("Bone groups")
+        # Sometimes ou just love Python for doing unhinged stuff like this!
+        #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
+        plt.savefig(os.path.join(output_folder,f"{key}_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
+        #plt.show()
+        plt.clf()
 
 def generate_LATEX(metrics, output_folder):
     models=['skel','osso','new-skel']
@@ -124,29 +127,36 @@ def generate_LATEX(metrics, output_folder):
         with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'w') as latex:
             latex.write('\\begin{table}[]\n')
             latex.write('\\centering\n')
-            latex.write('\\begin{tabular}{@{}ccccc@{}}\n')
+            latex.write('\\begin{tabular}{@{}ccccccccc@{}}\n')
             latex.write('\\toprule\n')
-        df = pd.read_csv(os.path.join(output_folder,f'{metric}.csv'),index_col=0)
+        df_male = pd.read_csv(os.path.join(output_folder,f'{metric}_male.csv'),index_col=0)
+        df_female = pd.read_csv(os.path.join(output_folder,f'{metric}_female.csv'),index_col=0)
         with open(os.path.join(output_folder,f'LATEX_{metric}.txt'),'a') as latex:
             if metric == 'distance':
-                s=r" & \multicolumn{2}{c}{Pointcloud to mesh} & \multicolumn{2}{c}{Mesh to pointcloud} \\ \midrule"
+                s=r" & \multicolumn{4}{c}{male} & \multicolumn{4}{c}{female} \\ \midrule"
                 s+='\n'
                 latex.write(s)
-                s=r'Statistic & Mean & Max & Mean & Max \\'
+                s=r'Statistics & Mean & Max & Std & Median & Mean & Max & Std & Median \\'
                 s+='\n'
                 latex.write(s)
 
             else:
                 s=' & '
-                s+=' & '.join([e.replace('_',' ') for e in df.columns[2:]])
+                s+=' & '.join([e.replace('_',' ') for e in df_male.columns[2:]])
                 s+=r" \\ \midrule"
                 latex.write(s)
                 latex.write('\n')
             for i,model in enumerate(models):
-                s=f'{model.upper()} & '
+                if model=='new-skel':
+                    s='OURS &'
+                else:
+                    s=f'{model.upper()} & '
 
-                sub_df = df.loc[df['model']==model,metrics[metric]]
-                s+=' & '.join(str(round(e, 3)) for e in sub_df.mean())
+                sub_df = df_male.loc[df_male['model']==model,metrics[metric]]
+                s+=' & '.join(str(round(e, 1)) for e in sub_df.mean())
+                s+=' & '
+                sub_df = df_female.loc[df_female['model']==model,metrics[metric]]
+                s+=' & '.join(str(round(e, 1)) for e in sub_df.mean())
                 s+=r" \\ "
                 latex.write(s)
                 if i==len(models)-1:
@@ -174,6 +184,7 @@ if __name__ == "__main__":
     # TODO : Implement testing of various metrics that could be added by having for loop in the functions with potential new metrics
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
+    parser.add_argument('-F', '--force_recompute', action='store_true',required=False)
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
     parser.add_argument("--description", "-d", type=str, default="", required=False,
                         help="Optional description to add to the output file.")
@@ -186,7 +197,7 @@ if __name__ == "__main__":
     
     args = parser.parse_args()
     # Store the name of the dataframe columns of interest
-    metrics = {'distance':['s2m_mean', 's2m_max', 'm2s_mean', 'm2s_max'],}
+    metrics = {'distance':['s2m_mean', 's2m_max', 's2m_std', 's2m_median'],}
     
     # Add device
     #device = 'cpu'

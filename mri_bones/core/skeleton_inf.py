@@ -19,14 +19,16 @@ import numpy as np
 from tqdm import trange
 import pandas as pd
 import torch.nn.functional as F
+import pickle
 from datetime import datetime
-
+import matplotlib.pyplot as plt
 
 from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel 
 from mri_bones.utils.misc import exception_handle
+from mri_bones.core.meshviewer import MeshViewer
 
 class skeletonInference(object):
     def __init__(self, dataset_path, sequence_id, output_folder, description, threads, debug, gender, just_fit_skel, device='cpu') -> None:
@@ -40,6 +42,10 @@ class skeletonInference(object):
         self._just_fit_skel = just_fit_skel
         self._device = device
         self._gt_pc_paths = {}
+        self.gt_pcd={}
+        self.skel_distances={}
+        self.osso_distances={}
+        self.new_skel_distances={}
         
         # Set paths
         assert os.path.exists(os.path.join(dataset_path, gender, sequence_id))
@@ -117,8 +123,29 @@ class skeletonInference(object):
 
         return ret_osso and ret_skel
     
+    def save_heatmap(self, all_distances):
+        for model in all_distances.keys():
+            if False:
+                fig = plt.figure(figsize=(25,20))
+                ax = fig.add_subplot(111, projection='3d')
+                distances = (all_distances[model] - np.min(all_distances[model])) / (np.max(all_distances[model]) - np.min(all_distances[model]))
+                colors = plt.cm.plasma(distances)[:, :3] 
+                sc = ax.scatter(self.gt_pcd[:, 0], self.gt_pcd[:, 1], self.gt_pcd[:, 2],c=colors, s=5)
+                
+                # ax.set(xlim=(min(self.gt_pcd[:, 0]), max(self.gt_pcd[:, 0])), ylim=(min(self.gt_pcd[:, 1]), max(self.gt_pcd[:, 1])))
+                ax.set_aspect('equal', 'box')
+                plt.colorbar(sc,label='Distance')
+                plt.title(f'Heatmap of the distances between Groundtruth pointcloud and {model} prediction')
+                plt.savefig(os.path.join(self._output_folder,self._gender,self._sequence_id,f'Heatmap_{model}.png'))
+                plt.clf()
+            else:
+                mv = MeshViewer()
+                MeshViewer.create_pointcloud(mv , points=self.gt_pcd)        
+                print("Showing final result")
+                mv.close_viewer()
+
      
-    def compute_metrics(self, type: str)-> None:
+    def compute_metrics(self, type: str, F=False)-> None:
         # Compare bone per bone
         file_txt = open(os.path.join(self._results_out_path, f"metrics_{type}_{self._gender}_{self._sequence_id}.txt"), 'w')
         file_csv = open(os.path.join(self._results_out_path, f"metrics_{type}_{self._gender}_{self._sequence_id}.csv"), 'w')
@@ -126,7 +153,7 @@ class skeletonInference(object):
         if self._gt_pc_paths=={}:
             self.load_gt_pcs()
         # Either check or force
-        if(not os.path.exists(file_npz)):
+        if(not os.path.exists(file_npz) or F):
             if(type == 'distance'):
                 data_struct = self.compute_metrics_distance()
             elif(type == 'bbx'):
@@ -143,8 +170,20 @@ class skeletonInference(object):
             data_struct = []
             for arr in data_struct_npz.files:
                 data_struct.append(data_struct_npz[arr].item())
-
+        if type == 'distance' and len(self.gt_pcd)!=0:
+            for elem in [self.osso_distances,self.skel_distances,self.new_skel_distances]:
+                if elem == self.osso_distances:
+                    model = 'OSSO'
+                elif elem == self.skel_distances:
+                    model = 'SKEL'
+                elif elem == self.new_skel_distances:
+                    model = 'NEW_SKEL'
+                with open(os.path.join(self._output_folder,self._gender,self._sequence_id,f"metrics_{type}_{model}.pickle"))
+            self.gt_pcd = np.array(self.gt_pcd)
+            all_distances = {'OSSO':self.osso_distances, 'SKEL' : self.skel_distances, 'NEW-SKEL':self.new_skel_distances}
+            # self.save_heatmap(all_distances)
         self.print_save_table(data_struct, file_txt, file_csv, file_npz)
+        
         
     def dispatch_data_struct(self,):
         return
@@ -204,41 +243,39 @@ class skeletonInference(object):
         data_struct = []
         # Launsh comparison in point to mesh distances
         for bone in colour_bones:
+            if bone not in self.skel_distances.keys():
+                self.skel_distances[bone]=[]
+            if bone not in self.osso_distances.keys():
+                self.osso_distances[bone]=[]
+            if bone not in self.new_skel_distances.keys():
+                self.new_skel_distances[bone]=[]
             print(f"Computing distances for bone {bone}")
             # Get osso and skel equivalents as mesh
             skel_bone_path = [os.path.join(self._skel_out_path, f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
             osso_bone_path = [os.path.join(self._osso_out_path, "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone] ]
             new_skel_bone_path = [os.path.join(self._new_skel_out_path, f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone] ]
+            paths = {"osso":osso_bone_path, "skel":skel_bone_path, "new-skel": new_skel_bone_path}
+            
+            combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]])
+            self.gt_pcd[bone]=combined_pcd_gt.points.tolist()
+            for path in paths.keys():
             # Combine the meshes that need be combining
-            combined_mesh_osso = merge_meshes_from_paths(osso_bone_path)
-            combined_mesh_skel = merge_meshes_from_paths(skel_bone_path)
-            combined_mesh_new_skel = merge_meshes_from_paths(new_skel_bone_path)
-            combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]]) 
-            # Launsh comparisons (in distance)
-            s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_osso, pcd=combined_pcd_gt, type='m2p', device=self._device)
-            s2m_distance, m2s_distance = torch.sqrt(s2m_distance), torch.sqrt(m2s_distance)
-            s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
-            data_struct.append({
-                'bone': bone,
-                'model': "osso",
-                'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
-                })
-            s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_skel, pcd=combined_pcd_gt, type='m2p', device=self._device)
-            s2m_distance, m2s_distance = torch.sqrt(s2m_distance), torch.sqrt(m2s_distance)
-            s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
-            data_struct.append({
-                'bone': bone,
-                'model': "skel",
-                'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
-                })
-            s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh_new_skel, pcd=combined_pcd_gt, type='m2p', device=self._device)
-            s2m_distance, m2s_distance = torch.sqrt(s2m_distance), torch.sqrt(m2s_distance)
-            s2m_mean, s2m_max,m2s_mean, m2s_max = s2m_distance.mean().item(), s2m_distance.max().item(), m2s_distance.mean().item() if m2s_distance is not None else 0., m2s_distance.max().item() if m2s_distance is not None else 0.
-            data_struct.append({
-                'bone': bone,
-                'model': "new-skel",
-                'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "m2s_mean": m2s_mean*1000., "m2s_max": m2s_max*1000.}
-                })
+                combined_mesh = merge_meshes_from_paths(paths[path])
+                # Launch comparisons (in distance)
+                s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='m2p', device=self._device)
+                s2m_distance = torch.sqrt(s2m_distance)
+                if path=='osso':
+                    self.osso_distances[bone].extend(1000*s2m_distance)
+                elif path=='skel':
+                    self.skel_distances[bone].extend(1000*s2m_distance)
+                elif path=='new-skel':
+                    self.new_skel_distances[bone].extend(1000*s2m_distance)
+                s2m_mean, s2m_max, s2m_std, s2m_median = s2m_distance.mean().item(), s2m_distance.max().item(), s2m_distance.std().item(), s2m_distance.median().item()
+                data_struct.append({
+                    'bone': bone,
+                    'model': path,
+                    'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "s2m_std": s2m_std*1000., "s2m_median": s2m_median*1000.}
+                    })
         return  data_struct
            
     def compute_metrics_bbx(self,)-> None:
