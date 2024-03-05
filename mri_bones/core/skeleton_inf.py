@@ -178,9 +178,10 @@ class skeletonInference(object):
                     model = 'SKEL'
                 elif elem == self.new_skel_distances:
                     model = 'NEW_SKEL'
-                with open(os.path.join(self._output_folder,self._gender,self._sequence_id,f"metrics_{type}_{model}.pickle"))
-            self.gt_pcd = np.array(self.gt_pcd)
-            all_distances = {'OSSO':self.osso_distances, 'SKEL' : self.skel_distances, 'NEW-SKEL':self.new_skel_distances}
+                with open(os.path.join(self._output_folder,self._gender,self._sequence_id,f"metrics_{type}_{model}.pickle"),'wb') as handle:
+                    pickle.dump(model, handle, protocol=pickle.HIGHEST_PROTOCOL)
+            # self.gt_pcd = np.array(self.gt_pcd)
+            # all_distances = {'OSSO':self.osso_distances, 'SKEL' : self.skel_distances, 'NEW-SKEL':self.new_skel_distances}
             # self.save_heatmap(all_distances)
         self.print_save_table(data_struct, file_txt, file_csv, file_npz)
         
