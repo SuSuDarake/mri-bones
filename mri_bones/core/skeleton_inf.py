@@ -52,6 +52,8 @@ class skeletonInference(object):
         self._osso_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "osso")
         self._skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel")
         self._new_skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "new-skel")
+        if not os.path.exists(self._new_skel_out_path):
+            self._new_skel_out_path = self._skel_out_path
         self._results_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "results")
         self._log_path = os.path.join(output_folder, 'log.txt')
             
@@ -123,7 +125,7 @@ class skeletonInference(object):
 
         return ret_osso and ret_skel
     
-    def save_heatmap(self, all_distances):
+    def save_heatmap(self, all_distances, groundtruth):
         for model in all_distances.keys():
             if False:
                 fig = plt.figure(figsize=(25,20))
@@ -140,7 +142,7 @@ class skeletonInference(object):
                 plt.clf()
             else:
                 mv = MeshViewer()
-                MeshViewer.create_pointcloud(mv , points=self.gt_pcd)        
+                MeshViewer.create_pointcloud(mv , points=groundtruth)        
                 print("Showing final result")
                 mv.close_viewer()
 
@@ -174,11 +176,25 @@ class skeletonInference(object):
             models = ['osso', 'skel', 'new-skel']
             for i, elem in enumerate ([self.osso_distances,self.skel_distances,self.new_skel_distances]):
                 model = models[i]
-                with open(os.path.join(self._output_folder,self._gender,self._sequence_id,'results',f"metrics_{type}_{model}.pickle"),'wb') as handle:
-                    pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
-            # self.gt_pcd = np.array(self.gt_pcd)
+                pickle_path=os.path.join(self._output_folder,self._gender,self._sequence_id,'results',f"metrics_{type}_{model}.pickle")
+                if not os.path.exists(pickle_path) and model!='new-skel':
+                    with open(pickle_path,'wb') as handle:
+                        pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
+                elif model=='new-skel':
+                    
+                    if self._new_skel_out_path!=self._skel_out_path and not os.path.exists(pickle_path):
+                        with open(pickle_path,'wb') as handle:
+                            pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
+
+            groundtruth = []
             # all_distances = {'OSSO':self.osso_distances, 'SKEL' : self.skel_distances, 'NEW-SKEL':self.new_skel_distances}
-            # self.save_heatmap(all_distances)
+            all_distances = {'OSSO':[], 'SKEL': [], 'new-skel': []}
+            for key in self.osso_distances.keys():
+                all_distances['OSSO'].extend(self.osso_distances[key])
+                all_distances['SKEL'].extend(self.skel_distances[key])
+                all_distances['new-skel'].extend(self.new_skel_distances[key])
+                groundtruth.extend(self.gt_pcd[key])
+            # self.save_heatmap(all_distances, groundtruth)
         self.print_save_table(data_struct, file_txt, file_csv, file_npz)
         
         

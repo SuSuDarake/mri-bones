@@ -146,16 +146,16 @@ def generate_LATEX(metrics, output_folder):
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'w') as latex:
             latex.write('\\begin{table}[]\n')
             latex.write('\\centering\n')
-            latex.write('\\begin{tabular}{@{}llllllllllll@{}}\n')
+            latex.write('\\begin{tabular}{@{}cccccccccccc@{}}\n')
             latex.write('\\toprule\n')
         # df_male = pd.read_csv(os.path.join(output_folder,f'{metric}_male.csv'),index_col=0)
         # df_female = pd.read_csv(os.path.join(output_folder,f'{metric}_female.csv'),index_col=0)
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
             if metric == 'distance':
-                s=r" & \multicolumn{5}{c}{male} & & \multicolumn{5}{c}{female} \\ \cmidrule(lr){2-6} \cmidrule(l){8-12} "
+                s=r" & \multicolumn{5}{c}{Female} & & \multicolumn{5}{c}{Male} \\ \cmidrule(lr){2-6} \cmidrule(l){8-12} "
                 s+='\n'
                 latex.write(s)
-                s=r' & Mean & Max & Std & Median & Mean & Max & Std & Median \\ \midrule'
+                s=r' & Mean & Std & & Median & Max & & Mean & Std & & Median & Max \\ \midrule'
                 s+='\n'
                 latex.write(s)
 
@@ -170,11 +170,15 @@ def generate_LATEX(metrics, output_folder):
                     s='ours &'
                 else:
                     s=f'{model.upper()} & '
-                mean, mx, std, median = get_data('male', 'distance',model)
-                s+=' & '.join(str(round(e, 1)) for e in [mean, mx, std, median])
-                s+=' & '
                 mean, mx, std, median = get_data('female', 'distance',model)
-                s+=' & '.join(str(round(e, 1)) for e in [mean, mx, std, median])
+                s+=' & '.join(str(round(e, 1)) for e in [mean, std])
+                s+=' & & '
+                s+=' & '.join(str(round(e, 1)) for e in [median, mx])
+                s+=' & & '
+                mean, mx, std, median = get_data('male', 'distance',model)
+                s+=' & '.join(str(round(e, 1)) for e in [mean, std])
+                s+=' & & '
+                s+=' & '.join(str(round(e, 1)) for e in [median, mx])
                 s+=r" \\ "
                 latex.write(s)
                 if i==len(models)-1:
@@ -185,8 +189,8 @@ def generate_LATEX(metrics, output_folder):
             if metric == 'distance':
                 latex.write('\\caption{Mean, max, standard deviation and median distances, in mm, \
                             between the groundtruth pointcloud and the meshes for all studied models.}')
-                
-
+                latex.write('\n')
+                latex.write('\\label{table:PCdistance}\n')
             latex.write('\\end{table}\n')
 
 
