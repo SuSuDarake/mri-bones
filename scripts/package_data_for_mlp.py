@@ -39,9 +39,26 @@ from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job, exception_handle_factory
 
 
+
+def generate_splits(per_sub_dict, black_list):
+    # Use betas as disc
+    list_of_ids = []
+    list_of_values = []
+    for id in per_sub_dict:
+        if(id not in black_list):
+            list_of_ids.append(id) 
+            list_of_values.append((per_sub_dict[id]['betas'][:,0] + per_sub_dict[id]['betas'][:,1])/2.)
+    # Take the third of the sorted
+    indexes = np.argsort(np.array(list_of_values).reshape(-1))
+    list_of_ids = np.array(list_of_ids)[indexes]
+    train, validate, test = np.split(list_of_ids, [int(len(list_of_ids)*0.6), int(len(list_of_ids)*0.8)])
+    return train, validate, test
+
+
 def main(dataset_path, output_folder, optim_config, description, threads, debug, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
-    
+    package_path = os.path.join(output_folder,"packaged_data")
+    os.makedirs(package_path, exist_ok=True)
     #-------------------------------------------------------------------------------------------
     # Split you data into chunks
     full_list = []
@@ -87,23 +104,36 @@ def main(dataset_path, output_folder, optim_config, description, threads, debug,
                                                   poses_type='skel', 
                                                   skelmesh=True)
             per_sub_dict[batch[0].sequence_id] = {
-                'theta': opt_result['poses'],
-                'beta': opt_result['betas'],
+                'poses': opt_result['poses'],
+                'betas': opt_result['betas'],
                 'trans': opt_result['trans'],
                 'dJ': opt_result['dJ'],
                 'joints': output['joints'].detach().cpu().numpy(),
-                'theta0': skel_input['poses'][0],
-                'beta0': skel_input['betas'][0],
+                'v_shaped': output['v_shaped'].detach().cpu().numpy(),
+                'poses0': skel_input['poses'][0],
+                'betas0': skel_input['betas'][0],
             }
-            np.savez(os.path.join(output_folder, f"{batch[0].sequence_id}'.npz'"), **per_sub_dict[batch[0].sequence_id])
+            np.savez(os.path.join(package_path, f"{batch[0].sequence_id}"), **per_sub_dict[batch[0].sequence_id])
             print()
         except Exception as e:
             print(f"Skipped {batch}")
+            print(e)
             continue
     
     # Compress archive
     import shutil
-    shutil.make_archive(os.path.join(output_folder, 'archive.zip'), 'zip', output_folder)
+    shutil.make_archive(os.path.join(package_path, 'archive'), 'tar', package_path)
+    
+    # Generate splits
+    # Open black list
+    black_list = open("data/blacklist.txt", "r").read()
+    train, validate, test = generate_splits(per_sub_dict, black_list)
+    
+    os.makedirs("./splits", exist_ok=True)
+    np.savetxt("./splits/train.txt", train, newline="\n", fmt="%s")
+    np.savetxt("./splits/validate", validate, newline="\n")
+    np.savetxt("./splits/test", test, newline="\n", fmt="%s")
+        
             
             
     # CLose log
