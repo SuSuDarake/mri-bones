@@ -199,7 +199,8 @@ class skeletonInference(object):
                 self._optim_config = optim_config
                 self._results_optim_path = [os.path.join(self._output_folder, self._gender, f"{self._sequence_id}",p,"skel_opt_0.npz") for p in optim_config]
                 distance_skel_optim = self.compute_skel_optim_distance()
-                
+            elif(type=='joint_distance'):
+                data_struct = self.compute_metrics_joint_distance()
             else:
                 print(f"{type} metric is not recognized!")
                 exit(1)
@@ -363,6 +364,58 @@ class skeletonInference(object):
             distance_skel_optim.loc['mean', self._optim_config[i]], distance_skel_optim.loc['max', self._optim_config[i]] = 1000*np.mean(p2v_dist_list), 1000*np.max(p2v_dist_list)
 
         return distance_skel_optim
+
+    def compute_metrics_joint_distance(self,)->None:
+        import warnings
+        data_struct = []
+        self._skel_layer = SKEL(
+            model_path = os.path.join(os.getcwd(),"deps/SKEL/models/skel_models_v1.1"),
+            gender=self._gender, ).to(self._device)
+        
+        gt_path = os.path.join(self._output_folder, self._gender, self._sequence_id, 'results_optim_JointsDisplacement_Poses_Betas', 'skel_opt_0.npz')
+        skel_opt_result = dict(np.load(gt_path, allow_pickle=True))
+        skel_opt_gt = param_pack(**skel_opt_result).to_torch(device=self._device)
+        with torch.no_grad():
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                output_gt = self._skel_layer.forward(poses=skel_opt_gt.poses, 
+                                                betas=skel_opt_gt.betas, 
+                                                trans=skel_opt_gt.trans, 
+                                                dJ=skel_opt_gt.dJ,
+                                                poses_type='skel', 
+                                                skelmesh=True)
+        
+        for model in ['new-skel','skel']:
+            if model not in os.listdir(os.path.join(self._output_folder, self._gender, self._sequence_id)):
+                skel_sequence = np.load(os.path.join(self._output_folder, self._gender, self._sequence_id,'skel','skel_seq.pkl'), allow_pickle = True)
+            else:
+                skel_sequence = np.load(os.path.join(self._output_folder, self._gender, self._sequence_id,model,'skel_seq.pkl'), allow_pickle = True)
+            """ADD NEW SKEL WITH NEW REGRESSOR"""
+
+            skel_opt=param_pack(
+                    poses= torch.tensor(skel_sequence['poses'][0,:], device=self._device, requires_grad=False, ).reshape(1,-1),
+                    betas= torch.tensor(skel_sequence['betas'][0,:], device=self._device, requires_grad=False, ).reshape(1,-1),
+                    trans= torch.tensor(skel_sequence['trans'][0,:], device=self._device, requires_grad=False, ).reshape(1,-1),
+                    dJ= torch.tensor(np.zeros((1, 24, 3)), device=self._device, requires_grad=False, dtype = torch.float32).reshape(1, 24, 3),
+                    
+                )
+            skel_opt_0 = skel_opt.detach_ownership_cuda()
+            with torch.no_grad():
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    output_0 = self._skel_layer.forward(poses=skel_opt_0.poses, 
+                                                    betas=skel_opt_0.betas, 
+                                                    trans=skel_opt_0.trans, 
+                                                    dJ=skel_opt_0.dJ,
+                                                    poses_type='skel', 
+                                                    skelmesh=True)
+            dist = np.linalg.norm(output_0.joints.cpu()-output_gt.joints.cpu())
+            data_struct.append({
+                        'bone': 'joints',
+                        'model': model,
+                        'metrics_mm': {"Distance": dist*1000.}
+                        })
+        return data_struct
 
     def compute_metrics_bbx(self,)-> None:
         # Launsh comparison in BBx attribs

@@ -70,13 +70,15 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
             if metric == 'skel_optim_distance' and os.path.exists(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv')) and not force_recompute:
                 continue
             skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config)
-            n=pd.read_csv(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv'),index_col=0,skiprows=1, sep='\t')
-            if f'{metric}_{gender_}.csv' not in os.listdir(output_folder):
-                n.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
-            else:
-                df=pd.read_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'),index_col=0)
-                df=pd.concat([df,n]).reset_index(drop=True)
-                df.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
+
+            if metric == 'distance':
+                n=pd.read_csv(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv'),index_col=0,skiprows=1, sep='\t')
+                if f'{metric}_{gender_}.csv' not in os.listdir(output_folder):
+                    n.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
+                else:
+                    df=pd.read_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'),index_col=0)
+                    df=pd.concat([df,n]).reset_index(drop=True)
+                    df.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
 
 
 def generate_boxplots(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
@@ -130,6 +132,60 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
 
         # Add labels to the axes
         plt.ylabel(f"Distance {metric} in (mm)")
+        plt.xlabel("Bone groups")
+        # Sometimes ou just love Python for doing unhinged stuff like this!
+        #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
+        plt.savefig(os.path.join(output_folder,f"{key}_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
+        #plt.show()
+        plt.clf()
+
+def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
+    data = {'male': [], 'female': []}
+    for gender in ['female', 'male']:
+        list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
+        # Initialize metrics
+        for j,model in enumerate(['skel','new-skel']):
+            for sid in list_of_sids:
+                if(exclude is not None):
+                    if sid in exclude:
+                        continue
+                if sid not in os.listdir(os.path.join(output_folder,gender)):
+                    continue
+                # Set Up skeleton inference
+                just_fit_skel = True
+                skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
+                                            debug, gender, just_fit_skel, device,)
+                
+                try:
+                    distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
+                    
+                    
+                    data[gender].append({'distance':distances.loc[(distances['model']==model),metric].values[0][0],
+                                            'model': model,
+                                            'bone': 'joints', })
+                except Exception as e:
+                        print(f"Subject {sid} from {gender} skipped for boxplot generation joint distance!")
+
+        df=pd.DataFrame(data[gender])
+        df['model']=df['model'].str.upper()
+        df['model']=df['model'].str.replace('NEW-SKEL','ours')
+        # print(tabulate(df, headers='keys', tablefmt='psql'))
+        # df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
+        sns.set(style="darkgrid")
+        ax = sns.boxplot(x="bone", 
+                    y="distance",
+                    hue="model", 
+                    palette=["r", "b"],
+                    data=df,
+                    width=0.6,
+                    showmeans=False,
+                    showfliers=False)
+
+        # Add a title
+        plt.title(f"Joint Distance between our prediction and SKEL to GT for {gender}")
+
+        # Add labels to the axes
+        plt.ylabel(f"Distance in (mm)")
         plt.xlabel("Bone groups")
         # Sometimes ou just love Python for doing unhinged stuff like this!
         #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
@@ -302,18 +358,19 @@ if __name__ == "__main__":
     # Store the name of the dataframe columns of interest
     metrics = {'distance':['mean', 'max', 'std', 'median']}
     metrics = {'skel_optim_distance':['mean','max']}
-    #  metrics = {'joint_distance':['mean', 'max', 'std', 'median']}
+    metrics = {'joint_distance':['Distance']}
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
     main(**vars(args), device=device, metrics = metrics.keys())
     
     for key in metrics.keys():
-        if key != 'skel_optim_distance':
+        if key == 'distance':
             for metric in metrics[key]:
                 
-                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, optim_config=args.optim_config, metric=metric, key=key)
-        else:
+                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metric, key=key)
+        elif key ==  'skel_optim_distance':
             generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder, optim_config = args.optim_config, exclude=exclude, device=device, metric=metrics, key=key)
-    
+        elif key == 'joint_distance':
+            generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metrics[key], key=key)
     generate_LATEX(metrics, args.output_folder, exclude)
