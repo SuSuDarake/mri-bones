@@ -28,12 +28,14 @@ from mri_bones.utils.misc import chunks, _job, exception_handle_factory
 
 #assert "RELEASE" in os.environ, "Specifiy RELEASE mode, 0 or 1"
 
-@exception_handle_factory(debug=False)#bool(os.environ["RELEASE"]))
+@exception_handle_factory(debug=True)#bool(os.environ["RELEASE"]))
 def per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device='cpu', log=None, eval=False, force=False):
     skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, watch_job, device, visualize=visualize, force=force)
-    skel_fit.fit_skel_bones(optim_type=optim_config)
+    if(not eval):
+        skel_fit.fit_skel_bones(optim_type=optim_config)
         
     if(eval):
+        skel_fit._optim_type = optim_config
         print("Running eval ...")
         skel_fit.eval_optim()
 
