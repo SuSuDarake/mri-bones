@@ -14,15 +14,15 @@ from skel.skel_model import SKEL
 import torch
 from psbody.mesh.mesh import Mesh
 from psbody.mesh.meshviewer import MeshViewers, MeshViewer
+from skel.kin_skel import skel_joints_name
 
-def eval_regressor(skin_verts_list, skel_ldm_list, J_regressor, title, display=False):
+def eval_regressor(name, out_path, skin_verts_list, skel_ldm_list, J_regressor, title, display=False):
 
     njoints = J_regressor.shape[0]
     nsamples = len(skin_verts_list) * 3
     nb_vertices = J_regressor.shape[1]
 
     # result = generate_samples(skin_datas, skel_datas, star_model, landmarks_set)
-    import ipdb; ipdb.set_trace()
     vs = np.hstack(skin_verts_list).T
     js = np.hstack(skel_ldm_list).T
 
@@ -55,7 +55,7 @@ def eval_regressor(skin_verts_list, skel_ldm_list, J_regressor, title, display=F
             # print(f"\tSample errors to joint: mean {np.mean(np.abs(errors))}; max {np.max(np.abs(errors))}")
             # print(f"\tSparcity {sparcity}")#sh, dst_skel
             # print(f"\tNormalized {normalized}")
-            per_joint_error.append(np.abs(errors))
+            per_joint_error.append(np.abs(errors)*1000)
 
             res[joint_id,0] = joint_id
             res[joint_id,1] = mean_error
@@ -78,196 +78,17 @@ def eval_regressor(skin_verts_list, skel_ldm_list, J_regressor, title, display=F
         plt.suptitle(title)
         plt.boxplot(per_joint_error)
         plt.grid(True)
-        plt.ylim(0, 0.06)
-        plt.xticks(range(1, len(per_joint_error)+1), range(len(per_joint_error))) #xticks starting in 0
+        plt.ylim(0, 30)
+        plt.xlabel("Joint index")
+        plt.ylabel("Joint regression error (mm)")
+        # plt.xticks(range(1, len(per_joint_error)+1), range(len(per_joint_error))) #xticks starting in 0
+        plt.xticks(range(1,25), skel_joints_name, rotation=90)
         # figpath = os.path.join(dd.get_evaluation_folder(dxa_set, align_method), f"{landmarks_set}_prediction_errors_{nsamples}.png")
-        figpath = '/tmp/joins_errors.png'
+        figpath = os.path.join(out_path, f"{name}_prediction_errors_{nsamples}.png")
         plt.savefig(figpath)
         print(f"Joints prediction error figure saved in {figpath}")
         # if display:
         #     plt.show()
-
-
-
-def get_landmarks_position(skeleton_mesh, landmarks_set):
-    ''' Return skel ldm positions'''
-    assert landmarks_set in ["gloss_ldm", "gloss_joints", "gloss_ldm_tpose", "gloss_ldm_tpose2"]
-    if landmarks_set == "gloss_ldm_v0":
-        # The skel mesh is in Gloss topology. The landmarks indices are in Skel topology
-        # Load Skel landmarks indices
-        ldm_skel_indices_file = cg.gloss_data_path + 'model_3D_landmarks.pkl'
-        ldm_skel_indices = pkl.load(open(ldm_skel_indices_file, "rb"))['vids']
-
-        # skel 2 gloss lookup of size skel_vertices
-        #vert skel indices to gloss indices
-        skel2gloss_lookup_file = cg.gloss_data_path + 'gloss_to_skel_indices.pkl'
-        skel2gloss_lookup = pkl.load(open(skel2gloss_lookup_file, 'rb'))
-        ldm_gloss_indices = skel2gloss_lookup[ldm_skel_indices]
-        #convert to gloss topology
-        #todo
-
-    if landmarks_set in ["gloss_ldm", "gloss_ldm_tpose", "gloss_ldm_tpose2"]:
-        #Those final ldm are directly in gloss topology
-        ldm_gloss_indices = load_pkl(os.path.join(dd.get_constants_folder(), 'gloss_final_ldm.pkl'))
-        skel_ldm = skeleton_mesh.v[ldm_gloss_indices]
-
-    elif landmarks_set == "gloss_joints":
-        # Load lookup for gloss joints
-        from smpl.serialization import load_model
-        gloss_shape_model = load_model('/ps/project/rib_cage_breathing/Code/skeleton/bones_smpl/bones_smpl.pkl')
-        from unpose.unpose_skin_skel import convert_gloss2skel
-        skel_ldm = gloss_shape_model.J_regressor.dot(convert_gloss2skel(skeleton_mesh.v))
-    
-
-    return skel_ldm
-
-
-def get_landmarks(dxa_set, dxa_id, align_method, landmarks_set, save_res=True, display=False):
-    '''Return skin_verts, skel_ldm'''
-    assert landmarks_set in ["gloss_ldm", "gloss_ldm_tpose", "gloss_ldm_tpose2"]
-    if landmarks_set == "gloss_ldm":
-        # load gloss skeleton mesh
-        skel_file = dd.get_dxa_alignment_filename(dxa_set, dxa_id, align_method, input_mask='skel') \
-                        + '.ply'
-        # load star datas
-        skin_file = dd.get_dxa_alignment_filename(dxa_set, dxa_id, align_method, input_mask='skin') + '.ply'
-    
-    elif landmarks_set == "gloss_ldm_tpose":
-        # load gloss skeleton tpose mesh
-        # import ipdb; ipdb.set_trace()
-        skel_file = dd.get_dxa_alignment_filename(dxa_set, dxa_id, align_method, input_mask='skel') \
-                        + '_tpose.ply'
-        # load star datas
-        skin_file = dd.get_dxa_alignment_filename(dxa_set, dxa_id, align_method, input_mask='skin') + '_tpose.ply'
-
-    elif landmarks_set == "gloss_ldm_tpose2":
-        # load gloss skeleton tpose mesh
-        skel_file = dd.get_dxa_alignment_filename(dxa_set, dxa_id, align_method, input_mask='skel') \
-                        + '_tpose_ldm.ply'
-        # load star datas
-        skin_file = dd.get_dxa_alignment_filename(dxa_set, dxa_id, align_method, input_mask='skin') + '_tpose.ply'
-
-
-    skin_verts = None
-    skel_ldm = None
-
-    if os.path.exists(skel_file) and os.path.exists(skin_file):
-        skeleton_mesh = Mesh(filename=skel_file)
-        skin_mesh = Mesh(filename=skin_file)
-
-        # print(skin_data)
-        skin_verts = skin_mesh.v
-        skel_ldm = get_landmarks_position(skeleton_mesh, landmarks_set)
-
-        res = {
-            'skin_verts': skin_verts,
-            'skel_ldm': skel_ldm
-        }
-        ldm_path = dd.get_dxa_alignment_filename(dxa_set, dxa_id, align_method, input_mask='') + f'ldm_location_{landmarks_set}.pkl'
-        # print(ldm_path)
-        if save_res:
-            save_pkl(res, ldm_path)
-
-        if display:
-            jm = location_to_spheres(np.array(skel_ldm))
-            st_mesh = Mesh(skin_verts, f=[])
-            gl_mesh = skeleton_mesh
-            m = fuse_meshes([st_mesh, gl_mesh]+jm)
-            m = fuse_meshes([st_mesh])
-            m.write_ply(dd.get_tmp_path('m.ply'))
-            
-            mv = MeshViewer()
-            mv.set_dynamic_meshes([st_mesh, gl_mesh]+jm)
-            mv.get_mouseclick()
-            mv.close()
-    else:
-        assert False, f'Could not load skin and skeleton filed {skin_file}, {skel_file}'
-
-    return skin_verts, skel_ldm
-
-def regress_landmarks(dxa_set, dxa_index, align_method, reg_dxa_set, reg_align_method, landmarks_set='gloss_ldm', 
-                    nb_train_samples_str='all', force_recompute=True):
-
-    regression_path = dd.get_dxa_alignment_filename(dxa_set, dxa_index, align_method, input_mask='') \
-                    + f'regressed_{landmarks_set}_REG_{reg_dxa_set}_{reg_align_method}.pkl'
-    if not os.path.exists(regression_path) or not force_recompute:
-        regressor_path = dd.get_ldm_regressor_path(dxa_set, landmarks_set, nb_train_samples_str, align_method)   
-        J_regressor = load_pkl(regressor_path)
-
-        skin_verts, skel_ldm = get_landmarks(dxa_set, dxa_index, align_method, landmarks_set)  
-        assert skin_verts is not None, 'Loading of GT landmarks failed.'
-        
-        # import ipdb; ipdb.set_trace()
-        reg_ldms = np.dot(J_regressor, skin_verts)
-        error = reg_ldms - skel_ldm
-
-        res = {
-        'reg_ldms' : reg_ldms ,
-        'error' : error  
-        }
-
-        save_pkl(res, regression_path)
-
-    else:
-        res = load_pkl(regression_path)
-        reg_ldms = res['reg_ldms'] ,
-        error = res['error'] 
-        
-    return reg_ldms, error
-
-
-def load_skin_skel_ldm(dxa_set, align_method, landmarks_set, force_recompute=False):
-    """
-
-    :param dxa_set:
-    :param star_model:
-    :return skin_datas, skel_datas
-    """
-    dl = DxaLoader('dxa', dd.get_dxa_patientlist_path(dxa_set), dxa_set)
-
-    skin_verts_list = []
-    skel_ldm_list = []
-
-    print('Loading meshes verts and skeleton landmarks location...')
-    for dxa_id in tqdm(dl.get_idx_list()):
-
-        ldm_path = dd.get_dxa_alignment_filename(dxa_set, dxa_id, align_method, input_mask='') + f'ldm_location_{landmarks_set}.pkl'
-        if os.path.exists(ldm_path) and not force_recompute:
-            ldm_data = load_pkl(ldm_path, verbose=False)
-            # print(ldm_data)
-            skin_vert =  ldm_data['skin_verts']
-            skel_ldm =  ldm_data['skel_ldm']
-        else:
-            skin_vert, skel_ldm = get_landmarks(dxa_set, dxa_id, align_method, landmarks_set)
-        
-        skin_verts_list.append(skin_vert)
-        skel_ldm_list.append(skel_ldm)
-
-    print('Loading done.')
-
-    return skin_verts_list, skel_ldm_list
-
-
-
-
-def lines_for_joints(J_regressor, template_v):
-    J = J_regressor.dot(np.asarray(template_v))
-    vv = np.vstack((np.asarray(template_v), np.asarray(J)))
-    ee = []
-    ec = []
-    for i in range(J_regressor.shape[0]):
-        e = np.nonzero(np.array(J_regressor[i] != 0).ravel())[0]
-        e = np.vstack((e, e * 0 + template_v.shape[0] + i))
-        e = e.T
-        ee.append(e)
-        print(i)
-        ec.append(np.asarray(J_regressor[i][0, e[:, 0]]).ravel())
-    ee = np.vstack(ee)
-    ec = np.concatenate(ec).reshape((-1, 1))
-    ec = ec / np.max(ec.ravel())
-    ec = np.hstack((ec, 2. * (-np.abs(ec - .5) + .5), 1. - ec)) ** 0.
-
-    return Lines(v=vv, e=ee, ec=ec)
 
 
 def solve(d):
@@ -304,133 +125,11 @@ def solve(d):
             # import ipdb; ipdb.set_trace()
 
         # result = result / np.sum(result)
-
-
-
-
-        
-
-
     # plt.scatter3d(data[:,0], data[:,1])
 
     sys.stderr.write('%d/%d\n' % (index, maxindex))
     return result
 
-#
-# def joints_from_bones(skel_data, ldm_gloss_indices):
-#
-#     from unpose.unpose_gloss import load_gloss
-#     gv = load_gloss(skel_data)
-#     gloss_shape_model.pose[:] = gv.get_r_rel().ravel().r
-#     points3D = gloss_shape_model.J_regressor.dot(gloss_shape_model.r)
-#
-#     if False:
-#         jm = spheres_from_joints(np.array(points3D))
-#         gv_mesh = Mesh(gv.r, gv.f)
-#         mv = MeshViewer()
-#         mv.set_dynamic_meshes([gv_mesh] + jm)
-#         mv.get_mouseclick()
-#
-#     return points3D
-
-
-
-def generate_test_samples(star_model):
-    vs = []
-    js = []
-
-    for i in range(10):
-        star_model.betas[i] = 2
-        vs.append(star_model.r.copy())
-        js.append(star_model.J.r.copy())
-
-        star_model.betas[i] = 0
-
-    #print(f"Len vs: {len(vs)}")
-
-    vs = np.hstack(vs).T
-    js = np.hstack(js).T
-
-    return {'vs': vs, 'js': js}
-
-
-def generate_samples(skin_datas, skel_datas, star_model, landmarks_set):
-    assert landmarks_set in ["gloss_ldm", "gloss_joints"]
-    if landmarks_set == "gloss_ldm_v0":
-        # The skel mesh is in Gloss topology. The landmarks indices are in Skel topology
-        # Load Skel landmarks indices
-        ldm_skel_indices_file = cg.gloss_data_path + 'model_3D_landmarks.pkl'
-        ldm_skel_indices = pkl.load(open(ldm_skel_indices_file, "rb"))['vids']
-
-        # skel 2 gloss lookup of size skel_vertices
-        #vert skel indices to gloss indices
-        skel2gloss_lookup_file = cg.gloss_data_path + 'gloss_to_skel_indices.pkl'
-        skel2gloss_lookup = pkl.load(open(skel2gloss_lookup_file, 'rb'))
-        ldm_gloss_indices = skel2gloss_lookup[ldm_skel_indices]
-        #convert to gloss topology
-
-    if landmarks_set == "gloss_ldm":
-        #Those final ldm are directly in gloss topology
-        ldm_gloss_indices = load_pkl(os.path.join(dd.get_constants_folder(), 'gloss_final_ldm.pkl'))
-
-    elif landmarks_set == "gloss_joints":
-        # Load lookup for gloss joints
-        from smpl.serialization import load_model
-        gloss_shape_model = load_model('/ps/project/rib_cage_breathing/Code/skeleton/bones_smpl/bones_smpl.pkl')
-
-    vs = []
-    js = []
-    print('Getting vertices and skeleton joints ...')
-    for i in tqdm(range(len(skin_datas))):
-        # skin vertices
-        star_model.betas[:] = skin_datas[i]["betas"]
-        star_model.pose[:] = skin_datas[i]["pose"]
-        star_model.trans[:] = skin_datas[i]["trans"]
-        skin_v = star_model.r
-        vs.append(skin_v)
-
-
-        #gloss landmarks location
-        if landmarks_set == "gloss_ldm":
-            points3D = skel_datas[i].v[ldm_gloss_indices]
-        else:
-            from unpose.unpose_skin_skel import convert_gloss2skel
-            points3D = gloss_shape_model.J_regressor.dot(convert_gloss2skel(skel_datas[i].v))
-            # points3D = gloss_shape_model.J_regressor.dot(skel_datas[i].v)
-
-
-            # from unpose.unpose_gloss import load_gloss
-            # gv = load_gloss(skel_datas_dict[i])
-
-
-            # gloss_shape_model.pose[:] = gv.get_r_rel().ravel().r
-            # points3D = gloss_shape_model.J_regressor.dot(gloss_shape_model.r)
-            # pass
-            # gv.to_template_topology()
-
-        js.append(points3D)
-        # js.append(star_model.J.r)
-        # print(star_model.J.r.shape)
-        # print(points3D.shape)
-
-        if False:
-            jm = spheres_from_joints(np.array(points3D))
-            st_mesh = Mesh(skin_v, f=[])
-            gl_mesh = Mesh(skel_datas[i].v, skel_datas[i].f)
-            mv = MeshViewer()
-            mv.set_dynamic_meshes([st_mesh, gl_mesh]+jm)
-            mv.get_mouseclick()
-            mv.close()
-    print('Done.')
-
-
-    # for i in range(len(skin_meshes)):
-    #     vs.append(skin_meshes[i].v.copy())
-    #     js.append(joints[i].copy())
-    vs = np.hstack(vs).T
-    js = np.hstack(js).T
-
-    return {'vs': vs, 'js': js}
 
 
 def compute_joint_regressor(skin_verts_list, skel_ldm_list, display_per_landmark=False):
@@ -655,23 +354,28 @@ def test_pose_dirs(star_model, star_model_noposedirs):
     sys.exit()
     
 
-def run_compute_joint_regressor(input_folder, force_recompute=False, display=False, use_all=True):
+def run_compute_joint_regressor(input_folder, name, force_recompute=False, display=False, use_all=True):
 
     # load dxa meshes in lists
     
-    train_skin, train_joints, val_skin, val_joints, test_skin, test_joints = load_joints_dataset(input_folder)
-
+    train_skin, train_joints = load_joints_dataset(input_folder, name, "train")
+    test_skin, test_joints = load_joints_dataset(input_folder, name, "test")
+    
+    assert len(train_skin) > 0, "List of train skin is empty"
+    assert len(test_joints) > 0, "List of test skin is empty"
+    
     nb_train_samples = len(train_skin)
 
     output_folder = os.path.join(input_folder, '..', 'regressors')
     os.makedirs(output_folder, exist_ok=True)
-    regressor_path = os.path.join(output_folder, 'lin_regressor_v0.pkl')
+    regressor_path = os.path.join(output_folder, f'{name}_lin_regressor.pkl')
     # regressor_path = dd.get_ldm_regressor_path(dxa_set, landmarks_set, nb_train_samples_str, align_method)
     if os.path.exists(regressor_path) and not force_recompute:
         print("Regressor already computed, will be evaluated.")
         J_regressor = load_pkl(regressor_path)
 
     else:
+        # import ipdb; ipdb.set_trace()
         J_regressor = compute_joint_regressor(train_skin,
                                             train_joints)
 
@@ -679,7 +383,9 @@ def run_compute_joint_regressor(input_folder, force_recompute=False, display=Fal
 
     if use_all:
         title = f'Prediction of the joints, Trained on {nb_train_samples}, Train set'
-        eval_regressor(test_skin, test_joints, J_regressor, title, display)
+        outpath =  os.path.join(input_folder, '..', 'results')
+        os.makedirs(outpath, exist_ok=True)
+        eval_regressor(name, outpath, test_skin, test_joints, J_regressor, title, display)
     else:
         title = f'Prediction of {landmarks_set}, Trained on {nb_train_samples}, Train set'
         eval_regressor(skin_verts_list[:nb_train_samples], skel_ldm_list[:nb_train_samples], star_model, J_regressor, landmarks_set, title, display)
@@ -690,30 +396,58 @@ def run_compute_joint_regressor(input_folder, force_recompute=False, display=Fal
 
     if display:
    
-        mvs = MeshViewers(shape=(1, 2))
+        mvs = MeshViewers(shape=(1, 3))
         
         # default model
         
         # star_model = STAR("male")
         skel_model = SKEL("male")
         
-        betas = torch.zeros(1,10)
-        poses = torch.zeros(1,46)
-        trans = torch.zeros(1,3)
-        verts = skel_model.forward(betas=betas, poses=poses, trans=trans).skin_verts.detach().numpy()
-        spheres = spheres_from_joints(J_regressor.dot(verts))
+        def pred_comparison_meshes(beta1):
+            betas = torch.zeros(1,10)
+            poses = torch.zeros(1,46)
+            trans = torch.zeros(1,3)
+            
+            betas[0,1] = beta1
+             
+            skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
+            verts = skel_output.skin_verts.detach().numpy()
+            skel_J = skel_output.joints_tpose.detach().numpy()[0]
+            
+            spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
+            spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
+            
+            return [Mesh(v=verts, f=[])] + spheres + spheres_skel
+    
         
-        mvs[0][0].static_meshes = [Mesh(v=verts, f=[])]
-        mvs[0][0].dynamic_meshes = spheres
-        #mvs[0][0].static_lines = [lines_for_joints(J_regressor, star_model.r)]
+        mvs[0][0].dynamic_meshes = pred_comparison_meshes(beta1=0)
+        mvs[0][1].dynamic_meshes = pred_comparison_meshes(beta1=2)
+        mvs[0][2].dynamic_meshes = pred_comparison_meshes(beta1=-2)
+       
+        # # change in betas
+        # betas[0,1]=4
+        # skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
+        # verts = skel_output.skin_verts.detach().numpy()
+        # skel_J = skel_output.joints_tpose.detach().numpy()[0]
         
-        # change in betas
-        betas[0,1]=4
-        verts = skel_model.forward(betas=betas, poses=poses, trans=trans).skin_verts.detach().numpy()
-        spheres = spheres_from_joints(J_regressor.dot(verts))
+        # spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
+        # spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
         
-        mvs[0][1].static_meshes = [Mesh(v=verts, f=[])]
-        mvs[0][1].dynamic_meshes = spheres
+        # mvs[0][1].static_meshes = [Mesh(v=verts, f=[])]
+        # mvs[0][1].dynamic_meshes = spheres + spheres_skel
+
+
+        # # change in betas
+        # betas[0,1]=-4
+        # skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
+        # verts = skel_output.skin_verts.detach().numpy()
+        # skel_J = skel_output.joints_tpose.detach().numpy()[0]
+        
+        # spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
+        # spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
+        
+        # mvs[0][2].static_meshes = [Mesh(v=verts, f=[])]
+        # mvs[0][2].dynamic_meshes = spheres + spheres_skel
 
 
 
@@ -727,7 +461,9 @@ if __name__ == '__main__':
 
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("-i", "--input_folder", type=str, help='Folder containing the joints data', default='/home/mkeller2/data2/Code/mri-bones/joint_reg/data/archive')
+    # parser.add_argument("-i", "--input_folder", type=str, help='Folder containing the joints data', default='/home/mkeller2/data2/Code/mri-bones/joint_reg/data/v2/archive')
+    parser.add_argument("-n", "--data_name", type=str, help='Folder containing the joints data',
+                        default='dj', choices=['dj', 'dj_q_beta'])
     
     parser.add_argument("-F", dest="force_recompute", action='store_true', help="If set, recompute the regressor")
 
@@ -735,9 +471,12 @@ if __name__ == '__main__':
     parser.add_argument("-D", "--display", action='store_true')
 
     args = parser.parse_args()
+    
+    input_folder = os.path.join('/home/mkeller2/data2/Code/mri-bones/joint_reg/data/v2/data_' + args.data_name)
 
 
-    run_compute_joint_regressor(args.input_folder, 
+    run_compute_joint_regressor(input_folder, \
+                                name = args.data_name,
                                 force_recompute=args.force_recompute, 
                                 display=args.display, 
                                 use_all=not args.test_mode)

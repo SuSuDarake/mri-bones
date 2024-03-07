@@ -19,7 +19,7 @@ from mri_bones.utils.misc import chunks, _job
 from mri_bones.utils.bones import colour_bones
 
 
-def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config, description, threads, debug, gender, just_fit_skel, batch_size, start_from, device='cpu', metrics=[]):
+def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config, description, threads, debug, gender, just_fit_skel, batch_size, start_from, hit_path, device='cpu', metrics=[],test_set = []):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
@@ -29,7 +29,7 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
     if(args.sequence_id == "all"):
         # Parse entire datase
         for gender in ['female', 'male']:
-            list_of_sids = sorted(os.listdir(os.path.join(dataset_path, gender)))
+            list_of_sids = sorted([j for j in os.listdir(os.path.join(dataset_path, gender)) if os.path.isdir(os.path.join(dataset_path, gender,j))])
             full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     else:
@@ -69,16 +69,16 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
                 continue
             if metric == 'skel_optim_distance' and os.path.exists(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv')) and not force_recompute:
                 continue
-            skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config)
+            skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config, hit_path = hit_path)
 
-            if metric == 'distance':
-                n=pd.read_csv(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv'),index_col=0,skiprows=1, sep='\t')
-                if f'{metric}_{gender_}.csv' not in os.listdir(output_folder):
-                    n.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
-                else:
-                    df=pd.read_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'),index_col=0)
-                    df=pd.concat([df,n]).reset_index(drop=True)
-                    df.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
+            # if metric == 'distance':
+            #     n=pd.read_csv(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv'),index_col=0,skiprows=1, sep='\t')
+            #     if f'{metric}_{gender_}.csv' not in os.listdir(output_folder):
+            #         n.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
+            #     else:
+            #         df=pd.read_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'),index_col=0)
+            #         df=pd.concat([df,n]).reset_index(drop=True)
+            #         df.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
 
 
 def generate_boxplots(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
@@ -91,6 +91,8 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
         for j,model in enumerate(['osso', 'skel','new-skel']):
             for i,bone in enumerate(colour_bones):
                 for sid in list_of_sids:
+                    if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
+                        continue
                     if(exclude is not None):
                         if sid in exclude:
                             continue
@@ -146,6 +148,8 @@ def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key=''
         # Initialize metrics
         for j,model in enumerate(['skel','new-skel']):
             for sid in list_of_sids:
+                if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
+                        continue
                 if(exclude is not None):
                     if sid in exclude:
                         continue
@@ -189,7 +193,7 @@ def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key=''
         plt.xlabel("Bone groups")
         # Sometimes ou just love Python for doing unhinged stuff like this!
         #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
-        plt.savefig(os.path.join(output_folder,f"{key}_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
+        plt.savefig(os.path.join(output_folder,f"{key}_{gender}.pdf"), format="pdf", bbox_inches="tight")
         #plt.show()
         plt.clf()
 
@@ -199,6 +203,8 @@ def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',de
         list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
         # Initialize metrics  
         for sid in list_of_sids:
+            if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
+                continue
             if(exclude is not None):
                 if sid in exclude:
                     continue
@@ -243,7 +249,8 @@ def generate_LATEX(metrics, output_folder, exclude):
     def get_data_s2m(gender, metric, model):
         data=[]
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
-            
+            if not os.path.isdir(os.path.join(output_folder, gender, sid)):
+                 continue
             if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results')) or patient in exclude:
                 continue
             try:
@@ -385,20 +392,26 @@ if __name__ == "__main__":
     parser.add_argument("--debug", action="store_true", required=False)
     parser.add_argument("--just_fit_skel", action="store_true", required=False, help="Stop at skeletohn fitting step")
     parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this sequence_id to avoid needless recomputing of metrics and such")
+    parser.add_argument("--hit_path", "-hit", type=str, default=None, required=False, help="The path where the HIT prediction are located")
     
     args = parser.parse_args()
 
     with open(os.path.join('data_processing','data','blacklist.txt'),'r') as file:
         exclude = file.read()
         exclude = exclude.split('\n')
+    with open(os.path.join(args.dataset_path,'male', 'test.txt'),'r') as file:
+        test_set = file.read()
+        test_set = test_set.split('\n')
+    with open(os.path.join(args.dataset_path,'female', 'test.txt'),'r') as file:
+        test_set.extend(file.read().split('\n'))
     # Store the name of the dataframe columns of interest
     metrics = {'distance':['mean', 'max', 'std', 'median']}
-    metrics = {'skel_optim_distance':['mean','max']}
-    metrics = {'joint_distance':['Distance']}
+    # metrics = {'skel_optim_distance':['mean','max']}
+    # metrics = {'joint_distance':['Distance']}
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-    main(**vars(args), device=device, metrics = metrics.keys())
+    main(**vars(args), device=device, metrics = metrics.keys(),test_set=test_set)
     
     for key in metrics.keys():
         if key == 'distance':
