@@ -41,6 +41,11 @@ python scripts/launch_osso_skel_smpl.py -p path/to/data -sid sid -g gender -o pa
 Run the bone optimization:
 TODO
 
+Learn a joint regressor from the data:
+```bash
+python joint_reg/lin_regressor.py  
+```
+
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset
 - [ ] Create MPI dataset
