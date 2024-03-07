@@ -165,3 +165,4 @@ data/amass/*
 data/models/*
 data_processing/core/helper/debug_contours/*
 /logs/
+*.png
