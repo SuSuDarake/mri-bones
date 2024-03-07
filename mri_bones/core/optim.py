@@ -219,12 +219,33 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             loss += shape_loss
             loss_str += ', dJ reg: {:.4f}'.format(shape_loss.item())
             
+        if('w_J_prev' in weights and weights['w_J_prev']>0.):
+            J_prev_loss = (skel_opt.dJ-skel_opt_prev.dJ).mean() * weights['w_J_prev']
+
+            loss += J_prev_loss
+            loss_str += ', dJ prev reg: {:.4f}'.format(J_prev_loss.item())
+            
         if('w_skin' in weights and weights['w_skin']>0.):
             skin_diff = torch.norm(output.skin_verts[watch_job] - skin_prev[watch_job], dim=1)
             skin_loss = auto_regularizer(skin_diff) * weights['w_skin']
 
             loss += skin_loss
             loss_str += ', skin reg: {:.4f}'.format(skin_loss.item())
+            
+        if('w_scapula_J' in weights and weights['w_scapula_J']>0.):
+            scapula_loss = (skel_opt.dJ[:,19] - skel_opt.dJ[:,20]) + (skel_opt.dJ[:,14] - skel_opt.dJ[:,15])
+            scapula_loss = abs(scapula_loss).sum() * weights['w_scapula_J']
+
+            loss += scapula_loss
+            loss_str += ', scapula loss: {:.4f}'.format(scapula_loss.item())
+            
+        if('w_scapula_rot' in weights and weights['w_scapula_rot']>0.):
+            scapula_loss_r = torch.index_select(skel_opt.poses, dim=1, index=torch.tensor([26,27,28,36,37,38], device=skel_opt.poses.device)) - \
+                torch.index_select(skel_opt_prev.poses, dim=1, index=torch.tensor([26,27,28,36,37,38], device=skel_opt.poses.device))
+            scapula_loss_r = abs(scapula_loss_r).sum() * weights['w_scapula_rot']
+
+            loss += scapula_loss_r
+            loss_str += ', scapula loss rot: {:.4f}'.format(scapula_loss_r.item())
             
         if('w_skin_free' in weights and weights['w_skin_free']>0.):
             v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
@@ -273,10 +294,16 @@ def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, wat
             # For safety reasons not zeroing the gardients after backwards?
             # https://discuss.pytorch.org/t/how-to-disactivate-the-require-grad-for-a-specific-element-in-the-tensor/107689
             if('freeze_rest' in stages and stages['freeze_rest']):
+                # Freeze dJs
                 to_freeze = range(24)
                 for bone in stages['bones']:
                     to_freeze = list(set(to_freeze) - set(bone_to_joint_id_correspondances['skel'][bone]))
-                skel_opt.dJ.grad[:, to_freeze] *= 0.   
+                skel_opt.dJ.grad[:, to_freeze] *= 0.
+                # Freeze poses
+                to_freeze = range(45)
+                for bone in stages['bones']:
+                    to_freeze = list(set(to_freeze) - set(bone_to_rot_correspondances['skel'][bone]))
+                skel_opt.poses.grad[:, to_freeze] *= 0.   
                 
             # Debug gradients
             if(debug):

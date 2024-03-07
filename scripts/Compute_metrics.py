@@ -19,7 +19,7 @@ from mri_bones.utils.misc import chunks, _job
 from mri_bones.utils.bones import colour_bones
 
 
-def main(dataset_path, sequence_id, force_recompute, output_folder, description, threads, debug, gender, just_fit_skel, batch_size, start_from, device='cpu', metrics=[]):
+def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config, description, threads, debug, gender, just_fit_skel, batch_size, start_from, hit_path, device='cpu', metrics=[],test_set = []):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
@@ -29,7 +29,7 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, description,
     if(args.sequence_id == "all"):
         # Parse entire datase
         for gender in ['female', 'male']:
-            list_of_sids = sorted(os.listdir(os.path.join(dataset_path, gender)))
+            list_of_sids = sorted([j for j in os.listdir(os.path.join(dataset_path, gender)) if os.path.isdir(os.path.join(dataset_path, gender,j))])
             full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     else:
@@ -49,6 +49,9 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, description,
             os.remove(os.path.join(output_folder, f'{metric}_male.csv'))
         if f'{metric}_female.csv' in os.listdir(output_folder):
             os.remove(os.path.join(output_folder, f'{metric}_female.csv'))
+
+    if type(optim_config) == str:
+        optim_config = [optim_config]
     for job in full_list[start_id:]:
         if job.sequence_id not in os.listdir(os.path.join(output_folder,job.gender)):
             continue
@@ -59,14 +62,23 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, description,
         print()
         skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device,)
         for metric in metrics:
-            skel_inf.compute_metrics(type=metric, F=force_recompute)
-            n=pd.read_csv(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv'),index_col=0,skiprows=1, sep='\t')
-            if f'{metric}_{gender_}.csv' not in os.listdir(output_folder):
-                n.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
-            else:
-                df=pd.read_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'),index_col=0)
-                df=pd.concat([df,n]).reset_index(drop=True)
-                df.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
+            if metric=='skel_optim_distance' and not set(optim_config).issubset(set(os.listdir(
+                                                          os.path.join(output_folder,gender_,sequence_id_)
+                                                      ))):
+                print(f'The metric {metric} was not used because some folders are missing for {sequence_id_}')
+                continue
+            if metric == 'skel_optim_distance' and os.path.exists(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv')) and not force_recompute:
+                continue
+            skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config, hit_path = hit_path)
+
+            # if metric == 'distance':
+            #     n=pd.read_csv(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv'),index_col=0,skiprows=1, sep='\t')
+            #     if f'{metric}_{gender_}.csv' not in os.listdir(output_folder):
+            #         n.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
+            #     else:
+            #         df=pd.read_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'),index_col=0)
+            #         df=pd.concat([df,n]).reset_index(drop=True)
+            #         df.to_csv(os.path.join(output_folder,f'{metric}_{gender_}.csv'))
 
 
 def generate_boxplots(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
@@ -79,6 +91,8 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
         for j,model in enumerate(['osso', 'skel','new-skel']):
             for i,bone in enumerate(colour_bones):
                 for sid in list_of_sids:
+                    if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
+                        continue
                     if(exclude is not None):
                         if sid in exclude:
                             continue
@@ -127,22 +141,147 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
         #plt.show()
         plt.clf()
 
+def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
+    data = {'male': [], 'female': []}
+    for gender in ['female', 'male']:
+        list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
+        # Initialize metrics
+        for j,model in enumerate(['skel','new-skel']):
+            for sid in list_of_sids:
+                if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
+                        continue
+                if(exclude is not None):
+                    if sid in exclude:
+                        continue
+                if sid not in os.listdir(os.path.join(output_folder,gender)):
+                    continue
+                # Set Up skeleton inference
+                just_fit_skel = True
+                skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
+                                            debug, gender, just_fit_skel, device,)
+                
+                try:
+                    distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
+                    
+                    
+                    data[gender].append({'distance':distances.loc[(distances['model']==model),metric].values[0][0],
+                                            'model': model,
+                                            'bone': 'joints', })
+                except Exception as e:
+                        print(f"Subject {sid} from {gender} skipped for boxplot generation joint distance!")
 
+        df=pd.DataFrame(data[gender])
+        df['model']=df['model'].str.upper()
+        df['model']=df['model'].str.replace('NEW-SKEL','ours')
+        # print(tabulate(df, headers='keys', tablefmt='psql'))
+        # df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
+        sns.set(style="darkgrid")
+        ax = sns.boxplot(x="bone", 
+                    y="distance",
+                    hue="model", 
+                    palette=["r", "b"],
+                    data=df,
+                    width=0.6,
+                    showmeans=False,
+                    showfliers=False)
 
-def generate_LATEX(metrics, output_folder):
-    def get_data(gender, metric, model):
-        data=[]
-        for patient in os.listdir(os.path.join(output_folder, gender)):
-            if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results')):
+        # Add a title
+        plt.title(f"Joint Distance between our prediction and SKEL to GT for {gender}")
+
+        # Add labels to the axes
+        plt.ylabel(f"Distance in (mm)")
+        plt.xlabel("Bone groups")
+        # Sometimes ou just love Python for doing unhinged stuff like this!
+        #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
+        plt.savefig(os.path.join(output_folder,f"{key}_{gender}.pdf"), format="pdf", bbox_inches="tight")
+        #plt.show()
+        plt.clf()
+
+def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
+    data = {'male': [], 'female': []}
+    for gender in ['female', 'male']:
+        list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
+        # Initialize metrics  
+        for sid in list_of_sids:
+            if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
                 continue
-            with open(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{model}.pickle"),'rb') as handle:
-                    p = pickle.load(handle)
-            for key in p.keys():
-                data.extend(p[key])
+            if(exclude is not None):
+                if sid in exclude:
+                    continue
+            if sid not in os.listdir(os.path.join(output_folder,gender)):
+                continue
+            just_fit_skel = True
+            try:
+                skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
+                                                    debug, gender, just_fit_skel, device,)
+                distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),skiprows=0, index_col=0)
+            except:
+                print(f'Distance file not available for {gender}/{sid}')
+                continue
+            for i in distances.index:
+                for j in distances.columns:
+                    data[gender].append({'distance':distances.loc[i,j],
+                                                'model': j,
+                                                'stat': i, })
+        df=pd.DataFrame(data[gender])
+
+        sns.set(style="darkgrid")
+        ax = sns.boxplot(x="model", 
+                    y="distance",
+                    hue="stat", 
+                    palette=["r", "b", "g"],
+                    data=df,
+                    width=0.6,
+                    showmeans=False,
+                    showfliers=False)
+
+        # Add a title
+        plt.title(f"Box Plot of multiple SKEL optimisation distances to GT for {gender}")
+
+        plt.ylabel("Distance in (mm)")
+        plt.xlabel('Optimisation function used')
+
+        plt.savefig(os.path.join(output_folder,f"{key}_{gender}.pdf"), format="pdf", bbox_inches="tight")
+        #plt.show()
+        plt.clf()
+
+def generate_LATEX(metrics, output_folder, exclude):
+    def get_data_s2m(gender, metric, model):
+        data=[]
+        for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
+            if not os.path.isdir(os.path.join(output_folder, gender, sid)):
+                 continue
+            if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results')) or patient in exclude:
+                continue
+            try:
+                with open(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{model}.pickle"),'rb') as handle:
+                        p = pickle.load(handle)
+                for key in p.keys():
+                    if np.max(p[key])>100:
+                        print(f"For patient {patient}, the maximum distance for bone {key} is above 100mm")
+                        continue
+                    
+                    data.extend(p[key])
+            except:
+                print(f'Exception {patient} for {model}')
+                pass
+        if len(data)==0:
+            data=0
         mean, mx, std, median = np.mean(data), np.max(data), np.std(data), np.median(data)
         return mean, mx, std, median
-    models=['skel','osso','new-skel']
+    def get_data_joint(gender, metric, model):
+        data=[]
+        for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
+            
+            if f"metrics_{metric}_{gender}_{patient}.csv" not in os.listdir(os.path.join(output_folder,gender,patient,'results')) or patient in exclude:
+                continue
+            df = pd.read_csv(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{gender}_{patient}.csv"), skiprows=1,index_col=0,sep='\t')
+            data.append(df.loc[df['model']==model,'Distance'].values[0])
+        mean, mx, std, median = np.mean(data), np.max(data), np.std(data), np.median(data)
+        return mean, mx, std, median
     for metric in metrics.keys():
+        if metric=='skel_optim_distance':
+            continue
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'w') as latex:
             latex.write('\\begin{table}[]\n')
             latex.write('\\centering\n')
@@ -151,7 +290,7 @@ def generate_LATEX(metrics, output_folder):
         # df_male = pd.read_csv(os.path.join(output_folder,f'{metric}_male.csv'),index_col=0)
         # df_female = pd.read_csv(os.path.join(output_folder,f'{metric}_female.csv'),index_col=0)
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
-            if metric == 'distance':
+            if metric == 'distance' or metric == 'joint_distance':
                 s=r" & \multicolumn{5}{c}{Female} & & \multicolumn{5}{c}{Male} \\ \cmidrule(lr){2-6} \cmidrule(l){8-12} "
                 s+='\n'
                 latex.write(s)
@@ -165,30 +304,61 @@ def generate_LATEX(metrics, output_folder):
                 s+=r" \\ \midrule"
                 latex.write(s)
                 latex.write('\n')
+        if metric=='distance':
+            models=['skel','osso','new-skel']
             for i,model in enumerate(models):
-                if model=='new-skel':
-                    s='ours &'
-                else:
-                    s=f'{model.upper()} & '
-                mean, mx, std, median = get_data('female', 'distance',model)
-                s+=' & '.join(str(round(e, 1)) for e in [mean, std])
-                s+=' & & '
-                s+=' & '.join(str(round(e, 1)) for e in [median, mx])
-                s+=' & & '
-                mean, mx, std, median = get_data('male', 'distance',model)
-                s+=' & '.join(str(round(e, 1)) for e in [mean, std])
-                s+=' & & '
-                s+=' & '.join(str(round(e, 1)) for e in [median, mx])
-                s+=r" \\ "
-                latex.write(s)
-                if i==len(models)-1:
+                
+                mean_female, mx_female, std_female, median_female = get_data_s2m('female', 'distance',model)
+                mean_male, mx_male, std_male, median_male = get_data_s2m('male', 'distance',model)
+                with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
+                    if model=='new-skel':
+                        s='ours & '
+                    else:
+                        s=f'{model.upper()} & '
+                    s+=' & '.join(str(round(e, 1)) for e in [mean_female, std_female])
+                    s+=' & & '
+                    s+=' & '.join(str(round(e, 1)) for e in [median_female, mx_female])
+                    s+=' & & '
+                    
+                    s+=' & '.join(str(round(e, 1)) for e in [mean_male, std_male])
+                    s+=' & & '
+                    s+=' & '.join(str(round(e, 1)) for e in [median_male, mx_male])
+                    s+=r" \\ "
+                    latex.write(s)
+                    if i==len(models)-1:
 
-                    latex.write('\\bottomrule')
-                latex.write('\n')
+                        latex.write('\\bottomrule')
+                    latex.write('\n')
+        elif metric=='joint_distance':
+            models=['skel','new-skel']
+            for i,model in enumerate(models):
+                
+                mean_female, mx_female, std_female, median_female = get_data_joint('female', 'joint_distance',model)
+                mean_male, mx_male, std_male, median_male = get_data_joint('male', 'joint_distance',model)
+                with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
+                    if model=='new-skel':
+                        s='ours &'
+                    else:
+                        s=f'{model.upper()} & '
+                    s+=' & '.join(str(round(e, 1)) for e in [mean_female, std_female])
+                    s+=' & & '
+                    s+=' & '.join(str(round(e, 1)) for e in [median_female, mx_female])
+                    s+=' & & '
+                    
+                    s+=' & '.join(str(round(e, 1)) for e in [mean_male, std_male])
+                    s+=' & & '
+                    s+=' & '.join(str(round(e, 1)) for e in [median_male, mx_male])
+                    s+=r" \\ "
+                    latex.write(s)
+                    if i==len(models)-1:
+
+                        latex.write('\\bottomrule')
+                    latex.write('\n')
+        with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
             latex.write('\\end{tabular}\n')
             if metric == 'distance':
-                latex.write('\\caption{Mean, max, standard deviation and median distances, in mm, \
-                            between the groundtruth pointcloud and the meshes for all studied models.}')
+                latex.write('\\caption{Mean, standard deviation, median and max distances, in mm, \
+                            between the test set bone ground truth point-clouds and the predicted meshes.}')
                 latex.write('\n')
                 latex.write('\\label{table:PCdistance}\n')
             latex.write('\\end{table}\n')
@@ -213,6 +383,7 @@ if __name__ == "__main__":
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
     parser.add_argument('-F', '--force_recompute', action='store_true',required=False)
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
+    parser.add_argument("--optim_config", "-oc", type=str, default='results_optim_JointsDisplacement', nargs='+',required=False)
     parser.add_argument("--description", "-d", type=str, default="", required=False,
                         help="Optional description to add to the output file.")
     parser.add_argument('-g', '--gender', help='Gender of the subject to infer', required=True, choices=['female', 'male','None'], )
@@ -221,17 +392,34 @@ if __name__ == "__main__":
     parser.add_argument("--debug", action="store_true", required=False)
     parser.add_argument("--just_fit_skel", action="store_true", required=False, help="Stop at skeletohn fitting step")
     parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this sequence_id to avoid needless recomputing of metrics and such")
+    parser.add_argument("--hit_path", "-hit", type=str, default=None, required=False, help="The path where the HIT prediction are located")
     
     args = parser.parse_args()
+
+    with open(os.path.join('data_processing','data','blacklist.txt'),'r') as file:
+        exclude = file.read()
+        exclude = exclude.split('\n')
+    with open(os.path.join(args.dataset_path,'male', 'test.txt'),'r') as file:
+        test_set = file.read()
+        test_set = test_set.split('\n')
+    with open(os.path.join(args.dataset_path,'female', 'test.txt'),'r') as file:
+        test_set.extend(file.read().split('\n'))
     # Store the name of the dataframe columns of interest
-    metrics = {'distance':['mean', 'max', 'std', 'median'],}
-    
+    metrics = {'distance':['mean', 'max', 'std', 'median']}
+    # metrics = {'skel_optim_distance':['mean','max']}
+    # metrics = {'joint_distance':['Distance']}
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-    main(**vars(args), device=device, metrics = metrics.keys())
+    main(**vars(args), device=device, metrics = metrics.keys(),test_set=test_set)
+    
     for key in metrics.keys():
-        for metric in metrics[key]:
-            generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, device=device, metric=metric, key=key)
-
-    generate_LATEX(metrics, args.output_folder)
+        if key == 'distance':
+            for metric in metrics[key]:
+                
+                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metric, key=key)
+        elif key ==  'skel_optim_distance':
+            generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder, optim_config = args.optim_config, exclude=exclude, device=device, metric=metrics, key=key)
+        elif key == 'joint_distance':
+            generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metrics[key], key=key)
+    generate_LATEX(metrics, args.output_folder, exclude)

@@ -77,7 +77,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         # Run metrics
         print()
         print("Computing Metrics")
-        skel_inf.compute_metrics(type='distance')
+        #skel_inf.compute_metrics(type='distance')
         #skel_inf.compute_metrics(type='rigid_optim')
     
     return None
