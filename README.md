@@ -39,7 +39,20 @@ python scripts/launch_osso_skel_smpl.py -p path/to/data -sid sid -g gender -o pa
 ```
 
 Run the bone optimization:
-TODO
+```shell
+scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_config
+```
+
+Run evaluation on the bone optimization:
+```shell
+scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_config --eval
+```
+
+Run the split generation and packaging:
+
+```shell
+scripts/package_data_for_mlp.py -p path_to_data -o output_folder_with skel/osso/opt_output --optim_config optim_config
+```
 
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset

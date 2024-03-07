@@ -39,8 +39,7 @@ from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job, exception_handle_factory
 
 
-
-def generate_splits(per_sub_dict, black_list):
+def generate_splits(per_sub_dict, black_list, log):
     # Use betas as disc
     list_of_ids = []
     list_of_values = []
@@ -48,91 +47,109 @@ def generate_splits(per_sub_dict, black_list):
         if(id not in black_list):
             list_of_ids.append(id) 
             list_of_values.append((per_sub_dict[id]['betas'][:,0] + per_sub_dict[id]['betas'][:,1])/2.)
+        else:
+            log.write(f'Skipped for blacklist: {id}\n')
+            log.flush()
     # Take the third of the sorted
     indexes = np.argsort(np.array(list_of_values).reshape(-1))
     list_of_ids = np.array(list_of_ids)[indexes]
-    train, validate, test = np.split(list_of_ids, [int(len(list_of_ids)*0.6), int(len(list_of_ids)*0.8)])
+    train, validate, test = np.split(list_of_ids, [int(len(list_of_ids)*0.7), int(len(list_of_ids)*0.85)])
     return train, validate, test
 
 
 def main(dataset_path, output_folder, optim_config, description, threads, debug, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
-    package_path = os.path.join(output_folder,"packaged_data")
+    package_path = os.path.join(output_folder,"packaged_data", optim_config)
     os.makedirs(package_path, exist_ok=True)
+    # Log
+    log_path = os.path.join(package_path, "log_splits_history.txt")
+    log = open(log_path, "w")
+    log.write(datetime.now().strftime('Skeletonsplits_%H_%M_%d_%m_%Y.log\n'))
+    log.flush()
     #-------------------------------------------------------------------------------------------
     # Split you data into chunks
     full_list = []
-    process_batch = []
+    process_batch = {}
     
     # Parse entire datase
     for gender in ['female', 'male']:
         list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
         full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
-    process_batch = list(chunks(full_list, 1)) 
-    # If start_from is added crop the list
-    list_of_all_ids = [item.sequence_id for item in full_list]
+        process_batch[gender] = list(chunks([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids], 1)) 
+        # If start_from is added crop the list
+        list_of_all_ids = [item.sequence_id for item in full_list]
         
-    #-------------------------------------------------------------------------------------------
-    # The last skeInf object is used only through static methods
-    print("#########")
-    print(f"Processing {len(full_list)} registrations from config {optim_config}")
-    print("#########")
-    
-    log_path = "./log_registration_history.txt"
-    log = open(log_path, "a")
-    log.write(datetime.now().strftime('SkeletonReg_%H_%M_%d_%m_%Y.log\n'))
-    log.flush()
-    # Batch optimization
-    per_sub_dict = {}
-    
-    for batch in process_batch:
-        print()
-        print(f"Running batch {batch}")
-        print()
-        try:
-            # Run wrapper for batch packagig
-            skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, 0, device, visualize=False, force=False)
-            skel_fit._optim_type = optim_config
-            opt_result = np.load(skel_fit.get_optim_results_out_path_list(key='skel_opt', id=0)[0], allow_pickle=True)
-            skel_input = np.load(os.path.join(skel_fit.get_skel_out_path(0), "skel_seq.pkl"), allow_pickle=True)
-            to_torch = lambda x: torch.from_numpy(x).float().to('cuda')
+    for gender in ['female', 'male']:     
+        #-------------------------------------------------------------------------------------------
+        # The last skeInf object is used only through static methods
+        print("#########")
+        print(f"Processing {len(full_list)} registrations from config {optim_config}")
+        print("#########")
+        
+        # Batch optimization
+        per_sub_dict = {}
+        from tqdm import tqdm
+        for batch in tqdm(process_batch[gender]):
+            #print()
+            #print(f"Running batch {batch}")
+            #print()
+            try:
+                # Run wrapper for batch packagig
+                skel_fit = skeletonFitting(dataset_path, batch, output_folder, description, threads, debug, 0, device, visualize=False, force=False)
+                skel_fit._optim_type = optim_config
+                opt_result = np.load(skel_fit.get_optim_results_out_path_list(key='skel_opt', id=0)[0], allow_pickle=True)
+                skel_input = np.load(os.path.join(skel_fit.get_skel_out_path(0), "skel_seq.pkl"), allow_pickle=True)
+                to_torch = lambda x: torch.from_numpy(x).float().to('cuda')
 
-            output = skel_fit._skel_layer.forward(poses=to_torch(opt_result['poses']), 
-                                                  betas=to_torch(opt_result['betas']), 
-                                                  trans=to_torch(opt_result['trans']), 
-                                                  dJ=to_torch(opt_result['dJ']),
-                                                  poses_type='skel', 
-                                                  skelmesh=True)
-            per_sub_dict[batch[0].sequence_id] = {
-                'poses': opt_result['poses'],
-                'betas': opt_result['betas'],
-                'trans': opt_result['trans'],
-                'dJ': opt_result['dJ'],
-                'joints': output['joints'].detach().cpu().numpy(),
-                'v_shaped': output['v_shaped'].detach().cpu().numpy(),
-                'poses0': skel_input['poses'][0],
-                'betas0': skel_input['betas'][0],
-            }
-            np.savez(os.path.join(package_path, f"{batch[0].sequence_id}"), **per_sub_dict[batch[0].sequence_id])
-            print()
-        except Exception as e:
-            print(f"Skipped {batch}")
-            print(e)
-            continue
+                import warnings
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    output = skel_fit._skel_layer.forward(poses=to_torch(opt_result['poses']), 
+                                                        betas=to_torch(opt_result['betas']), 
+                                                        trans=to_torch(opt_result['trans']), 
+                                                        dJ=to_torch(opt_result['dJ']),
+                                                        poses_type='skel', 
+                                                        skelmesh=True)
+                per_sub_dict[batch[0].sequence_id] = {
+                    'poses': opt_result['poses'],
+                    'betas': opt_result['betas'],
+                    'trans': opt_result['trans'],
+                    'dJ': opt_result['dJ'],
+                    'joints': output['joints'].detach().cpu().numpy(),
+                    'v_shaped': output['v_shaped'].detach().cpu().numpy(),
+                    'poses0': skel_input['poses'][0],
+                    'betas0': skel_input['betas'][0],
+                }
+                np.savez(os.path.join(package_path, f"{batch[0].sequence_id}"), **per_sub_dict[batch[0].sequence_id])
+            except Exception as e:
+                print(f"Skipped {batch}")
+                log.write(f'Skipped for loop exception: {batch[0].sequence_id}\n')
+                log.flush()
+                print(e)
+                continue
+            
+        # Generate splits
+        # Open black list
+        black_list = open("data/blacklist.txt", "r").read().split("\n")
+        train, validate, test = generate_splits(per_sub_dict, black_list, log)
+        print(f"len(train): {len(train)}, len(test): {len(test)}, len(validate): {len(validate)}")
+        print(f"len(process_batch[{gender}]): {len(process_batch[gender])}, len(black_list): {len(black_list)}")
+
+        
+        os.makedirs("./splits", exist_ok=True)
+        os.makedirs(f"./splits/{optim_config}", exist_ok=True)
+        os.makedirs(f"./splits/{optim_config}/{gender}", exist_ok=True)
+        np.savetxt(f"./splits/{optim_config}/{gender}/train.txt", train, newline="\n", fmt="%s")
+        np.savetxt(f"./splits/{optim_config}/{gender}/validate.txt", validate, newline="\n", fmt="%s")
+        np.savetxt(f"./splits/{optim_config}/{gender}/test.txt", test, newline="\n", fmt="%s")
+        
     
     # Compress archive
     import shutil
-    shutil.make_archive(os.path.join(package_path, 'archive'), 'tar', package_path)
+    shutil.make_archive(os.path.join(output_folder,"packaged_data", f'archive_{optim_config}'), 'tar', package_path)
+    shutil.make_archive(os.path.join('./splits/', f'{optim_config}_archive'), 'tar', f"./splits/{optim_config}")
     
-    # Generate splits
-    # Open black list
-    black_list = open("data/blacklist.txt", "r").read()
-    train, validate, test = generate_splits(per_sub_dict, black_list)
     
-    os.makedirs("./splits", exist_ok=True)
-    np.savetxt("./splits/train.txt", train, newline="\n", fmt="%s")
-    np.savetxt("./splits/validate", validate, newline="\n")
-    np.savetxt("./splits/test", test, newline="\n", fmt="%s")
         
             
             
