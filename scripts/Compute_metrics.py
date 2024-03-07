@@ -240,7 +240,7 @@ def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',de
         plt.clf()
 
 def generate_LATEX(metrics, output_folder, exclude):
-    def get_data(gender, metric, model):
+    def get_data_s2m(gender, metric, model):
         data=[]
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
             
@@ -262,7 +262,16 @@ def generate_LATEX(metrics, output_folder, exclude):
             data=0
         mean, mx, std, median = np.mean(data), np.max(data), np.std(data), np.median(data)
         return mean, mx, std, median
-    models=['skel','osso','new-skel']
+    def get_data_joint(gender, metric, model):
+        data=[]
+        for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
+            
+            if f"metrics_{metric}_{gender}_{patient}.csv" not in os.listdir(os.path.join(output_folder,gender,patient,'results')) or patient in exclude:
+                continue
+            df = pd.read_csv(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{gender}_{patient}.csv"), skiprows=1,index_col=0,sep='\t')
+            data.append(df.loc[df['model']==model,'Distance'].values[0])
+        mean, mx, std, median = np.mean(data), np.max(data), np.std(data), np.median(data)
+        return mean, mx, std, median
     for metric in metrics.keys():
         if metric=='skel_optim_distance':
             continue
@@ -274,7 +283,7 @@ def generate_LATEX(metrics, output_folder, exclude):
         # df_male = pd.read_csv(os.path.join(output_folder,f'{metric}_male.csv'),index_col=0)
         # df_female = pd.read_csv(os.path.join(output_folder,f'{metric}_female.csv'),index_col=0)
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
-            if metric == 'distance':
+            if metric == 'distance' or metric == 'joint_distance':
                 s=r" & \multicolumn{5}{c}{Female} & & \multicolumn{5}{c}{Male} \\ \cmidrule(lr){2-6} \cmidrule(l){8-12} "
                 s+='\n'
                 latex.write(s)
@@ -288,29 +297,56 @@ def generate_LATEX(metrics, output_folder, exclude):
                 s+=r" \\ \midrule"
                 latex.write(s)
                 latex.write('\n')
-        for i,model in enumerate(models):
-            
-            mean_female, mx_female, std_female, median_female = get_data('female', 'distance',model)
-            mean_male, mx_male, std_male, median_male = get_data('male', 'distance',model)
-            with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
-                if model=='new-skel':
-                    s='ours &'
-                else:
-                    s=f'{model.upper()} & '
-                s+=' & '.join(str(round(e, 1)) for e in [mean_female, std_female])
-                s+=' & & '
-                s+=' & '.join(str(round(e, 1)) for e in [median_female, mx_female])
-                s+=' & & '
+        if metric=='distance':
+            models=['skel','osso','new-skel']
+            for i,model in enumerate(models):
                 
-                s+=' & '.join(str(round(e, 1)) for e in [mean_male, std_male])
-                s+=' & & '
-                s+=' & '.join(str(round(e, 1)) for e in [median_male, mx_male])
-                s+=r" \\ "
-                latex.write(s)
-                if i==len(models)-1:
+                mean_female, mx_female, std_female, median_female = get_data_s2m('female', 'distance',model)
+                mean_male, mx_male, std_male, median_male = get_data_s2m('male', 'distance',model)
+                with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
+                    if model=='new-skel':
+                        s='ours & '
+                    else:
+                        s=f'{model.upper()} & '
+                    s+=' & '.join(str(round(e, 1)) for e in [mean_female, std_female])
+                    s+=' & & '
+                    s+=' & '.join(str(round(e, 1)) for e in [median_female, mx_female])
+                    s+=' & & '
+                    
+                    s+=' & '.join(str(round(e, 1)) for e in [mean_male, std_male])
+                    s+=' & & '
+                    s+=' & '.join(str(round(e, 1)) for e in [median_male, mx_male])
+                    s+=r" \\ "
+                    latex.write(s)
+                    if i==len(models)-1:
 
-                    latex.write('\\bottomrule')
-                latex.write('\n')
+                        latex.write('\\bottomrule')
+                    latex.write('\n')
+        elif metric=='joint_distance':
+            models=['skel','new-skel']
+            for i,model in enumerate(models):
+                
+                mean_female, mx_female, std_female, median_female = get_data_joint('female', 'joint_distance',model)
+                mean_male, mx_male, std_male, median_male = get_data_joint('male', 'joint_distance',model)
+                with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
+                    if model=='new-skel':
+                        s='ours &'
+                    else:
+                        s=f'{model.upper()} & '
+                    s+=' & '.join(str(round(e, 1)) for e in [mean_female, std_female])
+                    s+=' & & '
+                    s+=' & '.join(str(round(e, 1)) for e in [median_female, mx_female])
+                    s+=' & & '
+                    
+                    s+=' & '.join(str(round(e, 1)) for e in [mean_male, std_male])
+                    s+=' & & '
+                    s+=' & '.join(str(round(e, 1)) for e in [median_male, mx_male])
+                    s+=r" \\ "
+                    latex.write(s)
+                    if i==len(models)-1:
+
+                        latex.write('\\bottomrule')
+                    latex.write('\n')
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
             latex.write('\\end{tabular}\n')
             if metric == 'distance':
