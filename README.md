@@ -54,6 +54,11 @@ Run the split generation and packaging:
 scripts/package_data_for_mlp.py -p path_to_data -o output_folder_with skel/osso/opt_output --optim_config optim_config
 ```
 
+Learn a joint regressor from the data:
+```bash
+python joint_reg/lin_regressor.py -i path/to/data/folder 
+```
+
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset
 - [ ] Create MPI dataset
