@@ -43,7 +43,7 @@ TODO
 
 Learn a joint regressor from the data:
 ```bash
-python joint_reg/lin_regressor.py  
+python joint_reg/lin_regressor.py -i path/to/data/folder 
 ```
 
 ## Roadmap

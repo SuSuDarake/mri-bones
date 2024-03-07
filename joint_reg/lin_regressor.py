@@ -1,4 +1,6 @@
 # from utils.mesh import fuse_meshes, location_to_spheres
+from joints_data import load_joints_dataset
+from joint_utils import fuse_meshes, load_pkl, save_pkl, spheres_from_joints
 import numpy as np
 import data as dd
 import pickle as pkl
@@ -9,23 +11,9 @@ from psbody.mesh import Mesh
 # from smplv import STAR
 from psbody.mesh.lines import Lines
 from skel.skel_model import SKEL
-
-def save_pkl(obj, path, verbose=True, dryrun=False):
-    if dryrun:
-        print(f"Pickle would be saved to {path}. Dryrun mode, not doing it.")
-        return
-    import pickle as pkl
-    pkl.dump(obj, open(path, 'wb'))
-    if verbose:
-        print(f"Pickle saved at {path}")
-
-def load_pkl(path, verbose=True):
-    import pickle as pkl
-    if verbose:
-        print(f"Loading pickle from {path}")
-    data = pkl.load(open(path, 'rb'))
-    return data
-
+import torch
+from psbody.mesh.mesh import Mesh
+from psbody.mesh.meshviewer import MeshViewers, MeshViewer
 
 def eval_regressor(skin_verts_list, skel_ldm_list, J_regressor, title, display=False):
 
@@ -34,7 +22,7 @@ def eval_regressor(skin_verts_list, skel_ldm_list, J_regressor, title, display=F
     nb_vertices = J_regressor.shape[1]
 
     # result = generate_samples(skin_datas, skel_datas, star_model, landmarks_set)
-
+    import ipdb; ipdb.set_trace()
     vs = np.hstack(skin_verts_list).T
     js = np.hstack(skel_ldm_list).T
 
@@ -93,10 +81,11 @@ def eval_regressor(skin_verts_list, skel_ldm_list, J_regressor, title, display=F
         plt.ylim(0, 0.06)
         plt.xticks(range(1, len(per_joint_error)+1), range(len(per_joint_error))) #xticks starting in 0
         # figpath = os.path.join(dd.get_evaluation_folder(dxa_set, align_method), f"{landmarks_set}_prediction_errors_{nsamples}.png")
-        # plt.savefig(figpath)
-        # print(f"Landmarks prediction error figure saved in {figpath}")
-        if display:
-            plt.show()
+        figpath = '/tmp/joins_errors.png'
+        plt.savefig(figpath)
+        print(f"Joints prediction error figure saved in {figpath}")
+        # if display:
+        #     plt.show()
 
 
 
@@ -133,7 +122,7 @@ def get_landmarks_position(skeleton_mesh, landmarks_set):
     return skel_ldm
 
 
-def get_landmarks(dxa_set, dxa_id, align_method, landmarks_set, save_res=True):
+def get_landmarks(dxa_set, dxa_id, align_method, landmarks_set, save_res=True, display=False):
     '''Return skin_verts, skel_ldm'''
     assert landmarks_set in ["gloss_ldm", "gloss_ldm_tpose", "gloss_ldm_tpose2"]
     if landmarks_set == "gloss_ldm":
@@ -179,8 +168,7 @@ def get_landmarks(dxa_set, dxa_id, align_method, landmarks_set, save_res=True):
         if save_res:
             save_pkl(res, ldm_path)
 
-        if False:
-            location_to_spheres
+        if display:
             jm = location_to_spheres(np.array(skel_ldm))
             st_mesh = Mesh(skin_verts, f=[])
             gl_mesh = skeleton_mesh
@@ -337,7 +325,6 @@ def solve(d):
 #     points3D = gloss_shape_model.J_regressor.dot(gloss_shape_model.r)
 #
 #     if False:
-#         from skel_model.skel import spheres_from_joints
 #         jm = spheres_from_joints(np.array(points3D))
 #         gv_mesh = Mesh(gv.r, gv.f)
 #         mv = MeshViewer()
@@ -427,7 +414,6 @@ def generate_samples(skin_datas, skel_datas, star_model, landmarks_set):
         # print(points3D.shape)
 
         if False:
-            from skel_model.skel import spheres_from_joints
             jm = spheres_from_joints(np.array(points3D))
             st_mesh = Mesh(skin_v, f=[])
             gl_mesh = Mesh(skel_datas[i].v, skel_datas[i].f)
@@ -447,7 +433,7 @@ def generate_samples(skin_datas, skel_datas, star_model, landmarks_set):
     return {'vs': vs, 'js': js}
 
 
-def compute_joint_regressor(skin_verts_list, skel_ldm_list):
+def compute_joint_regressor(skin_verts_list, skel_ldm_list, display_per_landmark=False):
     import chumpy as ch
     from chumpy.ch import MatVecMult
 
@@ -476,6 +462,7 @@ def compute_joint_regressor(skin_verts_list, skel_ldm_list):
     # vs = result['vs']
     # ls = result['ls']
 
+
     vs = np.hstack(skin_verts_list).T
     ls = np.hstack(skel_ldm_list).T
 
@@ -501,7 +488,15 @@ def compute_joint_regressor(skin_verts_list, skel_ldm_list):
 
     else:
         mv = MeshViewer()
-        mask = np.ones((nb_vertices, nlandmarks)).astype(bool) #todo add mask
+        
+        # mask = np.ones((nb_vertices, nlandmarks)).astype(bool) #todo add mask
+        
+        mask = np.zeros((nb_vertices, nlandmarks)).astype(bool)
+        skel_model = SKEL('male')
+        skinning_weights = skel_model.weights
+        
+        mask = skinning_weights > 0.1
+        mask = mask.cpu().numpy()
        
         # mask = np.zeros((nb_vertices, nlandmarks))
         # mask = load_pkl(os.path.join(dd.get_constants_folder(), 'ldm_mask.pkl'))
@@ -530,22 +525,19 @@ def compute_joint_regressor(skin_verts_list, skel_ldm_list):
             # mask = mask > .01
             # print(f"Mask size: {mask.shape}")
 
-            if False:
-                from star_model.star import STAR
-                from skel_model.skel import spheres_from_joints
+            if display_per_landmark:
                 mv.set_titlebar(f'Landmark {ldm_i}')
 
                 # import ipdb; ipdb.set_trace()
                 st_mesh = Mesh(vs[0:3, :].T, f=[])
-                st_mesh.set_vertex_colors_from_weights(mask[:, ldm_i])
+                st_mesh.set_vertex_colors_from_weights(mask[:, ldm_i].astype(float))
 
-                # l_pos = joints_from_bones([Mesh(st.r, st.f)])
                 l_pos = ls[0:3, ldm_i].T
                 spheres = spheres_from_joints(np.array([l_pos]))
 
                 # mv = Mesh(vs[0], star.f).show(meshes=[])
                 m = fuse_meshes([st_mesh])
-                m.write_ply(dd.get_tmp_path(f'm_{ldm_i}.ply'))
+                m.write_ply(f'/tmp/m_{ldm_i}.ply')
                 mv.set_dynamic_meshes([st_mesh] + spheres)
                 mv.get_mouseclick()
 
@@ -627,7 +619,6 @@ def compute_joint_regressor(skin_verts_list, skel_ldm_list):
     if False:
         for ldm_i in range(nlandmarks):
             from star_model.star import STAR
-            from skel_model.skel import spheres_from_joints
             mv.set_titlebar(f'joint {ldm_i}')
 
             st_mesh = Mesh(vs[0:3, :].T, f=[])
@@ -663,60 +654,6 @@ def test_pose_dirs(star_model, star_model_noposedirs):
     import sys
     sys.exit()
     
-def load_joints_dataset(input_folder):
-    
-    train_skin = []
-    train_joints = []
-    
-    val_skin = []
-    val_joints = []
-    
-    test_skin = []
-    test_joints = []
-    
-    # joint_reg/data/splits/test.txt
-    # Read the .txt and put the subjects in a list
-    
-    with open(os.path.join(input_folder, '..', 'splits', 'test.txt')) as f:
-        test_subjects = f.readlines()
-    test_subjects = [x.strip() for x in test_subjects]
-
-    with open(os.path.join(input_folder, '..', 'splits', 'train.txt')) as f:
-        train_subjects = f.readlines()
-    train_subjects = [x.strip() for x in train_subjects]
-    
-    with open(os.path.join(input_folder, '..', 'splits', 'val.txt')) as f:
-        val_subjects = f.readlines()
-    val_subjects = [x.strip() for x in val_subjects]
-    
-    # Load the .pkl files and put them in the corresponding list
-    for i, filename in enumerate(os.listdir(input_folder)):
-        if filename.endswith(".npz"):
-            data = np.load(os.path.join(input_folder, filename), allow_pickle=True)
-            data = {key: data[key] for key in data}
-            assert 'v_shaped' in data, f"File {filename} does not contain v_shaped key"
-            assert 'joints' in data, f"File {filename} does not contain joints key"
-            subj_name = filename[:-4]
-            skin = data['v_shaped'][0]
-            joints = data['joints'][0]
-            if subj_name in test_subjects:
-                test_skin.append(skin)
-                test_joints.append(joints)
-            elif subj_name in train_subjects:
-                train_skin.append(skin)
-                train_joints.append(joints)
-            elif subj_name in val_subjects:
-                val_skin.append(skin)
-                val_joints.append(joints)
-            else :
-                pass 
-                print(f"Ignoring subject {subj_name} because it does not appear in any split, it is probably blacklisted.")
-                # raise ValueError(f"Sujet {i}: {subj_name} does not appear in any split")
-        else:
-                print(f"Unknown data type for file {filename}")
-    
-    return train_skin, train_joints, val_skin, val_joints, test_skin, test_joints
-
 
 def run_compute_joint_regressor(input_folder, force_recompute=False, display=False, use_all=True):
 
@@ -725,8 +662,6 @@ def run_compute_joint_regressor(input_folder, force_recompute=False, display=Fal
     train_skin, train_joints, val_skin, val_joints, test_skin, test_joints = load_joints_dataset(input_folder)
 
     nb_train_samples = len(train_skin)
-    # star_model = STAR(gender='male', num_betas=10)
-    # skel_model = STAR(gender='male', num_betas=10, use_pose_dirs=True)
 
     output_folder = os.path.join(input_folder, '..', 'regressors')
     os.makedirs(output_folder, exist_ok=True)
@@ -737,7 +672,6 @@ def run_compute_joint_regressor(input_folder, force_recompute=False, display=Fal
         J_regressor = load_pkl(regressor_path)
 
     else:
-        import ipdb; ipdb.set_trace()
         J_regressor = compute_joint_regressor(train_skin,
                                             train_joints)
 
@@ -754,31 +688,32 @@ def run_compute_joint_regressor(input_folder, force_recompute=False, display=Fal
         title = f'Prediction of {landmarks_set}, Trained on {nb_train_samples}, Test set'
         eval_regressor(skin_verts_list[nb_train_samples:], skel_ldm_list[nb_train_samples:], star_model, J_regressor, landmarks_set, title, display)
 
-
-    # from psbody.mesh.mesh import Mesh
-    # from psbody.mesh.meshviewer import MeshViewers, MeshViewer
-    #
-    # mvs = MeshViewers(shape=(1, 2))
-    #
-    # # default model
-    #
-    # # star_model = STAR("male")
-    # from skel_model.skel import spheres_from_joints
-    #
-    # star_model.betas[:] = 0
-    # star_model.pose[:] = 0
-    # spheres = spheres_from_joints(J_regressor.dot(star_model.r))
-    #
-    # mvs[0][0].static_meshes = [Mesh(v=star_model.r, f=[])]
-    # mvs[0][0].dynamic_meshes = spheres
-    # #mvs[0][0].static_lines = [lines_for_joints(J_regressor, star_model.r)]
-    #
-    # # change in betas
-    # star_model.betas[1] = 4
-    # spheres = spheres_from_joints(J_regressor.dot(star_model.r))
-    #
-    # mvs[0][1].static_meshes = [Mesh(v=star_model.r, f=[])]
-    # mvs[0][1].dynamic_meshes = spheres
+    if display:
+   
+        mvs = MeshViewers(shape=(1, 2))
+        
+        # default model
+        
+        # star_model = STAR("male")
+        skel_model = SKEL("male")
+        
+        betas = torch.zeros(1,10)
+        poses = torch.zeros(1,46)
+        trans = torch.zeros(1,3)
+        verts = skel_model.forward(betas=betas, poses=poses, trans=trans).skin_verts.detach().numpy()
+        spheres = spheres_from_joints(J_regressor.dot(verts))
+        
+        mvs[0][0].static_meshes = [Mesh(v=verts, f=[])]
+        mvs[0][0].dynamic_meshes = spheres
+        #mvs[0][0].static_lines = [lines_for_joints(J_regressor, star_model.r)]
+        
+        # change in betas
+        betas[0,1]=4
+        verts = skel_model.forward(betas=betas, poses=poses, trans=trans).skin_verts.detach().numpy()
+        spheres = spheres_from_joints(J_regressor.dot(verts))
+        
+        mvs[0][1].static_meshes = [Mesh(v=verts, f=[])]
+        mvs[0][1].dynamic_meshes = spheres
 
 
 
