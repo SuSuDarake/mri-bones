@@ -43,9 +43,9 @@ def skel_wrapper(func):
     return wrap
 
 @skel_wrapper
-def create_skel_layer(data, output_folder, description, threads, debug, gender, force=False, device='cuda:0'):
+def create_skel_layer(data, output_folder, description, threads, debug, gender, force=False, device='cuda:0', freevert_mesh=None):
     # If debug and result pickle exists
-    if(not os.path.exists(os.path.join(output_folder, "skel.pkl")) or debug): 
+    if(not os.path.exists(os.path.join(output_folder, "skel.pkl")) or debug or True): 
         batch_size = 5
         skel_fitter = SkelFitter(gender=gender, device=device)
         skel_seq = skel_fitter.fit(np.repeat(data['trans'].reshape(1,-1), batch_size, axis=0).reshape(batch_size,-1), 
@@ -54,7 +54,8 @@ def create_skel_layer(data, output_folder, description, threads, debug, gender, 
                                 batch_size = batch_size,
                                 skel_data_init=None, 
                                 force_recompute=True,
-                                debug=debug,)
+                                debug=debug,
+                                freevert_mesh=freevert_mesh,)
         skel_layer = skel_fitter.skel
     else:
         print('Loading aligned SKEL sequence to {}'.format(output_folder))
@@ -77,7 +78,7 @@ def run_skel_seq_fit(skel_layer, skel_seq, output_folder, description, threads, 
                             )
     
 @modules_aesthetic_wrapper
-def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, gender, force=False, device='cuda:0'):
+def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, gender, force=False, device='cuda:0', freevert_mesh=None):
     # Open folder
     # If pickle or npz
     if('pkl' in pathlib.Path(smpl_data_path).suffix):
@@ -89,7 +90,7 @@ def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, ge
         return False
     # Create skel layer
     if(not os.path.exists(os.path.join(output_folder, "skel.pkl"))):
-        skel_layer, skel_seq = create_skel_layer(data=data, output_folder=output_folder, description=description, threads=threads, debug=debug, gender=gender, force=force, device=device)
+        skel_layer, skel_seq = create_skel_layer(data=data, output_folder=output_folder, description=description, threads=threads, debug=debug, gender=gender, force=force, device=device, freevert_mesh=freevert_mesh)
 
         pickle.dump(skel_layer, open(os.path.join(output_folder, "skel.pkl"), 'wb'))
         pickle.dump(skel_seq, open(os.path.join(output_folder, "skel_seq.pkl"), 'wb'))

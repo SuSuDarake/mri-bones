@@ -110,20 +110,20 @@ class skeletonInference(object):
         return    
     
     # class methods
-    @exception_handle
+    #@exception_handle
     def run_skeleton_inference(self) -> None:
         # Read SMPL and normal pointcloud
         # TODO: change once you get the packaged data Machann and MPI have different names !!!
         
         data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "pc")
         
-        #freevert_path = os.path.join(dataset_path, gender,sequence_id, "smpl", "img_0_freev.obj" )
+        #freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0_freev.ply" )
         freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "img_0_freev.ply" )
         
-        #smpl_path = os.path.join(dataset_path, gender, sequence_id, "smpl", "img_0.obj" )
+        #smpl_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0.obj" )
         smpl_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.ply" )
         
-        #smpl_data_path = os.path.join(dataset_path, gender, sequence_id, "smpl", "result_params_0.npz")
+        #smpl_data_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "result_params_0.npz")
         smpl_data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.pkl")
 
         assert os.path.exists(data_path)
@@ -135,15 +135,20 @@ class skeletonInference(object):
         print()
         print("# Loading ground truth pointclouds")
         for bp in colour_bones.keys():
-            pc_path = os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply")
+            pc_path = os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply") if os.path.exists(os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply")) else os.path.join(data_path, f"{bp}_CONTOUR_pc.ply")
             self._gt_pc_paths[bp] = pc_path
             assert os.path.exists(pc_path)
         
         print("# All contour bones path exist")   
         
         #launch osso and skel
-        ret_osso = osso.run_osso_proc(smpl_mesh_path=smpl_path, output_folder=self._osso_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender)
-        ret_skel = skel.run_skel_proc(smpl_data_path=smpl_data_path, output_folder=self._skel_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender)
+        if('FREE_V' in  os.environ):
+            ret_osso = osso.run_osso_proc(smpl_mesh_path=smpl_path, output_folder=self._osso_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender, freevert_path=freevert_path)
+            from psbody.mesh import Mesh
+            ret_skel = skel.run_skel_proc(smpl_data_path=smpl_data_path, output_folder=self._skel_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender, freevert_mesh=Mesh(filename=freevert_path).v)
+        else:
+            ret_osso = osso.run_osso_proc(smpl_mesh_path=smpl_path, output_folder=self._osso_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender,)
+            ret_skel = skel.run_skel_proc(smpl_data_path=smpl_data_path, output_folder=self._skel_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender,)
 
         with open(self._log_path, "a") as log:
                 log.write(f"sid: {self._sequence_id}, osso: {ret_osso}, skel: {ret_skel}, output_path: {os.path.join(self._output_folder, self._gender, self._sequence_id)}: TIME: {datetime.now().strftime('SkeletonReg_%H_%M_%d_%m_%Y.log')} \n")
