@@ -59,6 +59,13 @@ Learn a joint regressor from the data:
 python joint_reg/lin_regressor.py -i path/to/data/folder 
 ```
 
+Compute the metrics for distances with optim configurations->Verify that only line 419 metrics = {'skel_optim_distance':['mean','max']} is uncommented, comment other metrics if they are not needed. You can add other results_optim. Two boxplot will be created, save them if necessary, they could be overwritten otherwise.
+```bash
+python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -oc results_optim_JointsDisplacement results_optim_JointsDisplacement_Poses_Betas_hierarchical
+```
+
+
+
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset
 - [ ] Create MPI dataset
