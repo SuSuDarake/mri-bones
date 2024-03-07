@@ -83,7 +83,7 @@ def main(dataset_path, output_folder, optim_config, description, threads, debug,
         #-------------------------------------------------------------------------------------------
         # The last skeInf object is used only through static methods
         print("#########")
-        print(f"Processing {len(full_list)} registrations from config {optim_config}")
+        print(f"Processing {gender} registrations from config {optim_config}")
         print("#########")
         
         # Batch optimization
@@ -127,10 +127,30 @@ def main(dataset_path, output_folder, optim_config, description, threads, debug,
                 log.flush()
                 print(e)
                 continue
-            
+        continue   
         # Generate splits
         # Open black list
         black_list = open("data/blacklist.txt", "r").read().split("\n")
+        """
+        train, validate, test = open(f"/home/adakri/codePlayground/mri-bones/splits/splits_hit/{gender}/train.txt").read().split("\n"),\
+         open(f"/home/adakri/codePlayground/mri-bones/splits/splits_hit/{gender}/validation.txt").read().split("\n"), \
+          open(f"/home/adakri/codePlayground/mri-bones/splits/splits_hit/{gender}/test.txt").read().split("\n")
+        #
+        train = [elem.split(gender)[-1][1:-3] for elem in train]
+        test = [elem.split(gender)[-1][1:-3] for elem in test]
+        validate = [elem.split(gender)[-1][1:-3] for elem in validate]
+
+
+        train_ = np.array([elem for elem in train if elem not in black_list])
+        test_ = np.array([elem for elem in test if elem not in black_list])
+        validate_ = np.array([elem for elem in validate if elem not in black_list])
+        np.savetxt(f"./splits/splits_hit/{gender}/train.txt", train_, newline="\n", fmt="%s")
+        np.savetxt(f"./splits/splits_hit/{gender}/validation.txt", validate_, newline="\n", fmt="%s")
+        np.savetxt(f"./splits/splits_hit/{gender}/test.txt", test_, newline="\n", fmt="%s")
+        print()
+        continue
+        """
+        continue
         train, validate, test = generate_splits(per_sub_dict, black_list, log)
         print(f"len(train): {len(train)}, len(test): {len(test)}, len(validate): {len(validate)}")
         print(f"len(process_batch[{gender}]): {len(process_batch[gender])}, len(black_list): {len(black_list)}")
@@ -147,6 +167,7 @@ def main(dataset_path, output_folder, optim_config, description, threads, debug,
     # Compress archive
     import shutil
     shutil.make_archive(os.path.join(output_folder,"packaged_data", f'archive_{optim_config}'), 'tar', package_path)
+    return
     shutil.make_archive(os.path.join('./splits/', f'{optim_config}_archive'), 'tar', f"./splits/{optim_config}")
     
     

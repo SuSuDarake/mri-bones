@@ -104,7 +104,7 @@ class skeletonInference(object):
         print("# Loading ground truth pointclouds")
         data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, 'pc')
         for bp in colour_bones.keys():
-            pc_path = os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply")
+            pc_path = os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply") if os.path.exists(os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply")) else os.path.join(data_path, f"{bp}_CONTOUR_pc.ply")
             self._gt_pc_paths[bp] = pc_path
             assert os.path.exists(pc_path)
         return    
