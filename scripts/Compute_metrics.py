@@ -208,6 +208,8 @@ def generate_LATEX(metrics, output_folder, exclude):
         return mean, mx, std, median
     models=['skel','osso','new-skel']
     for metric in metrics.keys():
+        if metric=='skel_optim_distance':
+            continue
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'w') as latex:
             latex.write('\\begin{table}[]\n')
             latex.write('\\centering\n')
