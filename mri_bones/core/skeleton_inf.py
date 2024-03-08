@@ -181,9 +181,9 @@ class skeletonInference(object):
 
     def retrieve_hit_subject(self, hit_path)->str:
         if self._gender == 'female':
-            subf = 'v15_pretrained_femaleB_compfixed_nomri_miccai'
+            subf = 'v15_pretrained_femaleB_compfixed_nomri_mribones'
         else:
-            subf = 'v15_pretrainedB_compfixed_nomri_miccai'
+            subf = 'v15_pretrainedB_compfixed_nomri_mribones'
         hit_path = os.path.join(hit_path, subf, 'test', 'meshes', 'epoch=00000_step=00000')
         hit_skeleton_path = None
         for subject in os.listdir(hit_path):
@@ -240,8 +240,9 @@ class skeletonInference(object):
                     if self._new_skel_out_path!=self._skel_out_path and not os.path.exists(pickle_path):
                         with open(pickle_path,'wb') as handle:
                             pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
-                # elif model=='hit':
-                #     with
+                elif model=='hit' and len(self.hit_distances)!=0:
+                    with open(pickle_path,'wb') as handle:
+                        pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
             groundtruth = []
             # all_distances = {'OSSO':self.osso_distances, 'SKEL' : self.skel_distances, 'NEW-SKEL':self.new_skel_distances}
             all_distances = {'OSSO':[], 'SKEL': [], 'new-skel': []}
