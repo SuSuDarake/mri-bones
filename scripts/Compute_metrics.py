@@ -245,7 +245,7 @@ def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',de
         #plt.show()
         plt.clf()
 
-def generate_LATEX(metrics, output_folder, exclude):
+def generate_LATEX(metrics, output_folder, exclude, test_set):
     def get_data_s2m(gender, metric, model):
         data=[]
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
@@ -253,15 +253,23 @@ def generate_LATEX(metrics, output_folder, exclude):
                  continue
             if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results')) or patient in exclude:
                 continue
+            if patient not in test_set:
+                continue
             try:
                 with open(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{model}.pickle"),'rb') as handle:
                         p = pickle.load(handle)
-                for key in p.keys():
-                    if np.max(p[key])>100:
-                        print(f"For patient {patient}, the maximum distance for bone {key} is above 100mm")
+                if model!='hit':
+                    for key in p.keys():
+                        if np.max(p[key])>100:
+                            print(f"For patient {patient}, the maximum distance for bone {key} is above 100mm")
+                            continue
+                        
+                        data.extend(p[key])
+                else:
+                    if np.max(p)>100:
+                        print(f"For patient {patient} in {model}, the maximum distance for bone {key} is above 100mm")
                         continue
-                    
-                    data.extend(p[key])
+
             except:
                 print(f'Exception {patient} for {model}')
                 pass
@@ -274,6 +282,8 @@ def generate_LATEX(metrics, output_folder, exclude):
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
             
             if f"metrics_{metric}_{gender}_{patient}.csv" not in os.listdir(os.path.join(output_folder,gender,patient,'results')) or patient in exclude:
+                continue
+            if patient not in test_set:
                 continue
             df = pd.read_csv(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{gender}_{patient}.csv"), skiprows=1,index_col=0,sep='\t')
             data.append(df.loc[df['model']==model,'Distance'].values[0])
@@ -305,7 +315,7 @@ def generate_LATEX(metrics, output_folder, exclude):
                 latex.write(s)
                 latex.write('\n')
         if metric=='distance':
-            models=['skel','osso','new-skel']
+            models=['skel','osso','hit','new-skel']
             for i,model in enumerate(models):
                 
                 mean_female, mx_female, std_female, median_female = get_data_s2m('female', 'distance',model)
@@ -419,7 +429,9 @@ if __name__ == "__main__":
                 
                 generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metric, key=key)
         elif key ==  'skel_optim_distance':
-            generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder, optim_config = args.optim_config, exclude=exclude, device=device, metric=metrics, key=key)
+            generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder,  exclude=exclude, device=device, metric=metrics, key=key)
         elif key == 'joint_distance':
             generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metrics[key], key=key)
-    generate_LATEX(metrics, args.output_folder, exclude)
+    
+
+    # generate_LATEX(metrics, args.output_folder, exclude, test_set)
