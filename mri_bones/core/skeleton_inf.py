@@ -24,7 +24,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 from mri_bones.utils.bones import *
-from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim
+from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, rudim_pointcloud
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel
@@ -352,13 +352,15 @@ class skeletonInference(object):
         if self._hit_skeleton_path is not None:
             hit_skeleton = merge_meshes_from_paths([self._hit_skeleton_path])
             combined_pcd_gt = merge_pointclouds_from_paths(list(self._gt_pc_paths.values()))
+            # combined_pcd_gt = None
             # for key in self.gt_pcd.keys():
             #     if combined_pcd_gt is None:
             #         combined_pcd_gt = self.gt_pcd[key]
             #     else:
             #         combined_pcd_gt = torch.cat((combined_pcd_gt, self.gt_pcd[key]), 0)
             #     self.gt_pcd[key] = self.gt_pcd[key].tolist()
-            s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = hit_skeleton, pcd = combined_pcd_gt, type='m2p', device = self._device)
+            # combined_pcd_gt=rudim_pointcloud(points=combined_pcd_gt).to_trimesh()
+            # s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = hit_skeleton, pcd = combined_pcd_gt, type='m2p', device = self._device)
             
             self.hit_distances.extend(1000*torch.sqrt(s2m_distance))
         return  data_struct

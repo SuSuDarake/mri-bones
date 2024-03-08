@@ -415,8 +415,8 @@ if __name__ == "__main__":
     with open(os.path.join(args.dataset_path,'female', 'test.txt'),'r') as file:
         test_set.extend(file.read().split('\n'))
     # Store the name of the dataframe columns of interest
-    # metrics = {'distance':['mean', 'max', 'std', 'median']}
-    metrics = {'skel_optim_distance':['mean','max']}
+    metrics = {'distance':['mean', 'max', 'std', 'median']}
+    # metrics = {'skel_optim_distance':['mean','max']}
     # metrics = {'joint_distance':['Distance']}
     # Add device
     #device = 'cpu'
@@ -429,7 +429,7 @@ if __name__ == "__main__":
                 
                 generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metric, key=key)
         elif key ==  'skel_optim_distance':
-            generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder, optim_config = args.optim_config, exclude=exclude, device=device, metric=metrics, key=key)
+            generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder,  exclude=exclude, device=device, metric=metrics, key=key)
         elif key == 'joint_distance':
             generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metrics[key], key=key)
     
