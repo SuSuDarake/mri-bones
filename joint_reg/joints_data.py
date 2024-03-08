@@ -88,7 +88,7 @@ def load_data(input_folder, split, gender):
             dJ_err = np.linalg.norm(dJ, axis=1)
             dJ_errmax = np.max(dJ_err)
             dJ_err_index = np.argmax(dJ_err)
-            if dJ_errmax > 0.01:
+            if dJ_errmax > 0.1:
                 print(f"Subject {subj_name} has a joint error of {dJ_errmax*100:.2}cm > 3cm for joint {dJ_err_index}")
                 mvs[1][0].static_meshes = [Mesh(v=verts, f=[])]
                 mvs[1][0].dynamic_meshes = spheres + spheres_corr
