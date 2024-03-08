@@ -357,7 +357,10 @@ def test_pose_dirs(star_model, star_model_noposedirs):
 def run_compute_joint_regressor(input_folder, name, force_recompute=False, display=False, use_all=True):
 
     # load dxa meshes in lists
-    
+    name_base = name
+    if name == 'skel':
+        name = '2s' # Best method for now
+        input_folder = input_folder.replace('skel', '2s')
     train_skin, train_joints = load_joints_dataset(input_folder, name, "train")
     test_skin, test_joints = load_joints_dataset(input_folder, name, "test")
     
@@ -376,7 +379,12 @@ def run_compute_joint_regressor(input_folder, name, force_recompute=False, displ
 
     else:
         # import ipdb; ipdb.set_trace()
-        J_regressor = compute_joint_regressor(train_skin,
+        name = name_base
+        if name == 'skel':
+            import ipdb; ipdb.set_trace()
+            J_regressor = skel_model.J_regressor_OSIM
+        else:
+            J_regressor = compute_joint_regressor(train_skin,
                                             train_joints)
 
         save_pkl(J_regressor, regressor_path)
@@ -463,7 +471,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     # parser.add_argument("-i", "--input_folder", type=str, help='Folder containing the joints data', default='/home/mkeller2/data2/Code/mri-bones/joint_reg/data/v2/archive')
     parser.add_argument("-n", "--data_name", type=str, help='Folder containing the joints data',
-                        default='dj', choices=['dj', 'dj_q_beta'])
+                        default='dj', choices=['skel', 'dj', 'dj_q_beta', 'dj_q_beta_h', '2s', 'skin'])
     
     parser.add_argument("-F", dest="force_recompute", action='store_true', help="If set, recompute the regressor")
 
