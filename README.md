@@ -63,8 +63,22 @@ Compute the metrics for distances with optim configurations->Verify that only li
 ```bash
 python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -oc results_optim_JointsDisplacement results_optim_JointsDisplacement_Poses_Betas_hierarchical
 ```
+FOR ALL BELOW COMMAND, make sure to modify self._new_skel_out_path in skeleton_inf.py because you need to have a folder with this name in order to retrieve the data from skel++.
+Compute the distance between the predicted mesh from OSSO, SKEL and our method. Generate 8 boxplots, 4 male, 4 female and a LATEX table that aggreagates all the data. You want to only have metrics = {'distance':['mean', 'max', 'std', 'median']} uncommented line 418 of the Compute_metrics.py if other metrics are not calculated in a single run. This command DOES NOT consider HIT.
+```bash
+python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F
+```
 
+Next command line does the same but also with HIT, be careful that the distance for HIT is not currently working.
+```bash
+python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F --hit_path path/to/HIT/root
+```
+You can mount HIT from /media/veracrypt1/Datasets/HIT_inference/mri_bones_dataset/ and you will find the two male and female folder there.
 
+Compute the joint distances with next command line. Make sure to modify the function compute_joint_distance line 401 of skeleton_inf in order to specify the path of groundtruth model, and the path of the model to compare with. AS of now, only considers 'skel' and a potential 'new-skel'. To only compute this metric, uncomment line 420 of Compute_metrics.py. It will generate a boxplot, that is not really interesting to use, and a LATEX table.
+```bash
+python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F
+```
 
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset
