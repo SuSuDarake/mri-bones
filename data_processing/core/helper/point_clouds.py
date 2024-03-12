@@ -785,7 +785,7 @@ def get_subject_seg_all_array(subject_path):
     arr_dict = {}
     list_seg = [ 'Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula', 'BODY']
     for seg in list_seg:
-        arr_dict[seg], _, _, _ = get_subject_seg_array(subject_path, seg)
+        arr_dict[seg], _ = get_subject_seg_array(subject_path, seg)
     try:
         # Generate a "NO" mask : ~AT & ~VAT & ~LT
         arr_dict['NO'] = (sum([arr_dict[seg] for seg in ['Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula']]) == 0)

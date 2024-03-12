@@ -714,11 +714,12 @@ def slice_folder2numpy_array(im_list, img_files=None):
     return im_3D, img_files
 
 
-
 def get_subject_seg_folder(subject_path, seg_name):
     ''' Get the segmentation folder of a specific subject'''
     if seg_name !='BONE':
         path = join(subject_path, seg_name)
+        if seg_name == 'BONE_CONTOUR':
+            path = join(subject_path, 'BONE_CONTOUR')
     else:
         path = join(subject_path, 'bone')
     return path
@@ -783,12 +784,12 @@ def get_subject_seg_array(subject_path, seg_name, return_idx_rem=False):
 def get_subject_seg_all_array(subject_path):
     ''' Get the dictionary of the segmented images of a specific subject and attribute values for the different values'''
     arr_dict = {}
-    list_seg = [ 'Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula', 'BODY']
+    list_seg = ['LT', 'AT', 'VAT', 'BODY', 'BONE']
     for seg in list_seg:
-        arr_dict[seg], _, _, _ = get_subject_seg_array(subject_path, seg)
+        arr_dict[seg], _ = get_subject_seg_array(subject_path, seg)
     try:
         # Generate a "NO" mask : ~AT & ~VAT & ~LT
-        arr_dict['NO'] = (sum([arr_dict[seg] for seg in ['Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula']]) == 0)
+        arr_dict['NO'] = (sum([arr_dict[seg] for seg in ['LT', 'AT', 'VAT', 'BONE']]) == 0)
     except:
         import ipdb
         ipdb.set_trace()
@@ -808,17 +809,11 @@ def get_subject_dcm_all_array(subject_path, normalize=True):
     im_list = np.concatenate(im_list, axis=2) # feet to hands
     return im_list
 
-def slices_to_pc(subject_path, seg, offset_resolution, offset_center, label=False, with_offsets=False):
+def slices_to_pc(subject_path, seg, label=False, with_offsets=False):
     subject_name = os.path.basename(subject_path)
-    if with_offsets and seg=='BODY_CONTOUR':
+    if with_offsets:
         mri_contour_arr, img_files, idx_to_rem = get_subject_seg_array(subject_path, seg_name=seg, return_idx_rem=True)
         resolution, center = get_subject_dicom_resolution_center_offset_corrected(subject_path, idx_to_rem)
-        offset_resolution, offset_center = resolution, center
-    elif with_offsets and seg in ['Femur', 'Humerus', 'Pelvis', 'Radius-Ulna', 'Teeth', 'Tibia-Fibula', 'Femur_CONTOUR',
-                                  'Humerus_CONTOUR', 'Pelvis_CONTOUR', 'Radius-Ulna_CONTOUR', 'Teeth_CONTOUR',
-                                  'Tibia-Fibula_CONTOUR']:
-        mri_contour_arr, img_files, idx_to_rem = get_subject_seg_array(subject_path, seg_name=seg, return_idx_rem=True)
-        resolution, center = offset_resolution, offset_center
     else:
         mri_contour_arr, img_files = get_subject_seg_array(subject_path, seg_name=seg, return_idx_rem=False)
         resolution, center = get_subject_dicom_resolution_center(subject_path)
@@ -833,8 +828,8 @@ def slices_to_pc(subject_path, seg, offset_resolution, offset_center, label=Fals
             0], f"{mri_contour_arr.shape[-1]} does not match {resolution.shape[0]} for seg {seg}"
         assert mri_contour_arr.shape[-1] == center.shape[0], f"{mri_contour_arr.shape[-1]} does not match {center.shape[0]}"
         pc, values = arr2pc(mri_contour_arr, resolution, center)
-        # assert pc.shape[0] > 0, f"Empty pc for {subject_name}"
-        return pc, values, offset_resolution, offset_center
+        assert pc.shape[0] > 0, f"Empty pc for {subject_name}"
+        return pc, values, center, resolution
 
 
 def filter_contour_pc(pts):
@@ -856,89 +851,55 @@ def filter_contour_pc(pts):
     return np.where(valid_pts)
 
 
-def generate_pcs(subject_path, palette, display=False, label=False, with_offsets=False):
-
+def generate_pcs(subject_path, display=False, label=False, with_offsets=False, with_bones=False):
     pv.global_theme.axes.show = True
     if display:
         plotter = pv.Plotter()
     else:
         plotter = pv.Plotter(off_screen=True)
     plotter.show_bounds()
-    pts_all_bones = []
-    colors_all_bones = []
-    pts_all = []
-    colors_all = []
+
     pc_folder = os.path.join(subject_path, 'pc')
 
     if not os.path.exists(pc_folder):
         os.makedirs(pc_folder)
 
-    offset_resolution, offset_center=None,None
-
+    segs = ['BODY_CONTOUR', 'AT', 'LT', 'VAT']
+    if with_bones:
+        segs.append('BONE_CONTOUR')
     # for i,seg in enumerate(['BODY_CONTOUR', 'AT', 'LT']):
-    for i, seg in enumerate(['BODY_CONTOUR', 'AT','LT','VAT','Lung','Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula','Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']):
-        if with_offsets and seg in ['BODY_CONTOUR','Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula','Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
+    for i, seg in enumerate(segs):
+        if with_offsets:
             pc_path = os.path.join(pc_folder, f'{seg}_pc_corrected.ply')
         else:
             pc_path = os.path.join(pc_folder, f'{seg}_pc.ply')
 
-        pts, values, offset_resolution, offset_center= slices_to_pc(subject_path, seg, offset_resolution, offset_center, with_offsets=with_offsets)
+        if (label is True) and (seg == 'BODY_CONTOUR'):
+            # TODO: machann_old has mismatch in names in files btween BODY_CONTOUR and ALL but same number of files
+            pts, labeled_images, _, _ = slices_to_pc(subject_path, seg, label=True)
+            valid_idx = filter_contour_pc(pts)  # Clean the first and last slices artifacts
+            pts = pts[valid_idx]
+            # dump labeled images to json
+            #labeled_images_all = {k.replace('BODY', 'ALL'):v for k,v in labeled_images.items()}
+            with open(os.path.join(os.path.dirname(pc_folder), f'mri_labels.json'), 'w') as f:
+                json.dump(labeled_images, f, indent=4)
+            plot_labeled_mris(labeled_images, save_path=os.path.join(os.path.dirname(pc_folder), f'mri_labels.png'), bone=False)
+            plot_labeled_mris(labeled_images, save_path=os.path.join(os.path.dirname(pc_folder), f'mri_labels_bone.png'), bone=True)
+        else:
+            pts, values, _, _ = slices_to_pc(subject_path, seg, with_offsets=with_offsets)
+            if seg == 'BODY_CONTOUR':
+                valid_idx = filter_contour_pc(pts)
+                if not len(valid_idx[0]) == values.shape[0]:
+                    print(f"WARNING: {len(valid_idx[0])} points were filtered from the point cloud")
+                # Clean the first and last slices artifacts
+                pts, values = pts[valid_idx], values[valid_idx]
 
-        if seg == 'BODY_CONTOUR' and with_offsets==False:
-            valid_idx = filter_contour_pc(pts)
-            if not len(valid_idx[0]) == values.shape[0]:
-                print(f"WARNING: {len(valid_idx[0])} points were filtered from the point cloud")
-            # Clean the first and last slices artifacts
-            pts, values = pts[valid_idx], values[valid_idx]
-        if pts.shape[0] > 0:
-            if seg not in ['BODY_CONTOUR','Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
-                color=palette[seg]['value']
-            elif seg in ['Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
-                color=palette[seg.replace('_CONTOUR','')]['value']
+        plot_pc(plotter, pts, color=i * np.ones(pts.shape[0]))
+        # Mesh(pts).show()
 
-            else:
-                color=[125,125,125]
-            color.append(1.0)
-            if len(color)>4:
-                color.pop(-1)
-            color=np.array(color)
-
-            n_points=pts.shape[0]
-            color_n = np.tile(color,(n_points,1))
-            if seg in ['Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
-                pts_all_bones.append(pts)
-                colors_all_bones.append(color_n)
-            elif seg=='BODY_CONTOUR':
-                pc_path_all=pc_path
-                pts_all.append(pts)
-                colors_all.append(color_n)
-            #plot_pc(ts, pts, color=i, label=seg, plot=True)
-            # Mesh(pts).show()
-            if not label:
-                print(f'Saving point cloud as {pc_path}')
-
-                pct = trimesh.PointCloud(pts,colors=color_n)
-                pct.export(pc_path)
-                #Mesh(pts).write_ply(pc_path)
-
-    pts_all_bones = np.vstack(pts_all_bones)
-    colors_all_bones = np.vstack(colors_all_bones)
-
-
-    pct_bones = trimesh.PointCloud(pts_all_bones, colors=colors_all_bones)
-    if with_offsets:
-        pct_bones.export(os.path.join(pc_folder, 'BONES_CONTOUR_pc_corrected.ply'))
-    else:
-        pct_bones.export(os.path.join(pc_folder, 'BONES_CONTOUR_pc.ply'))
-
-
-    pts_all = np.vstack(pts_all)
-    colors_all = np.vstack(colors_all)
-
-
-    pct = trimesh.PointCloud(pts_all, colors=colors_all)
-
-    pct.export(os.path.join(pc_folder, pc_path_all))
+        if not label:
+            print(f'Saving point cloud as {pc_path}')
+            Mesh(pts).write_ply(pc_path)
 
 
 if __name__ == '__main__':

@@ -4,7 +4,7 @@ from core.utils.io import check_create_folders, log_print, set_logging
 from core.utils.data import DirectoryHandler
 import time
 import pickle as pkl
-from core.helper.point_clouds import (get_subject_seg_all_array, get_subject_dicom_resolution_center,
+from core.helper._point_clouds import (get_subject_seg_all_array, get_subject_dicom_resolution_center,
                                       get_subject_dcm_all_array, get_subject_seg_array,
                                       get_subject_dicom_resolution_center_offset_corrected)
 from core.helper.segmentation import slice_segmentations2numpy_array, segmentation_labels
