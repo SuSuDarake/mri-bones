@@ -78,34 +78,34 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
     for gender in ['female', 'male']:
         list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
         # Initialize metrics
-        for j,model in enumerate(models_to_test):
-            for i,bone in enumerate(colour_bones):
-                for sid in list_of_sids:
-                    if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
-                        continue
-                    if(exclude is not None):
-                        if sid in exclude:
-                            continue
-                    if sid not in os.listdir(os.path.join(output_folder,gender)):
-                        continue
-                    if test_set is not None:
-                        if sid not in test_set:
-                            continue
-                    # Set Up skeleton inference
-                    just_fit_skel = True
-                    skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                                debug, gender, just_fit_skel, device,)
+        
+        for sid in list_of_sids:
+            if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
+                continue
+            if(exclude is not None):
+                if sid in exclude:
+                    continue
+            if sid not in os.listdir(os.path.join(output_folder,gender)):
+                continue
+            if test_set is not None:
+                if sid not in test_set:
+                    continue
+            # Set Up skeleton inference
+            just_fit_skel = True
+            skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
+                                        debug, gender, just_fit_skel, device,)
                     
-                    try:
-                        distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
+                   
+            distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
+            for j,model in enumerate(models_to_test):
+                for i,bone in enumerate(colour_bones):            
                         
+                    data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),distances.columns.str.contains(metric)].values[0][0],
+                                            'model': model,
+                                            'bone': bone, })
                         
-                        data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),distances.columns.str.contains(metric)].values[0][0],
-                                             'model': model,
-                                              'bone': bone, })
-                        
-                    except Exception as e:
-                        print(f" Bone {bone} from subject {sid} from {gender} skipped!")
+                    # except Exception as e:
+                    #     print(f" Bone {bone} from subject {sid} from {gender} skipped!")
                         #print(traceback.format_exc())
         df=pd.DataFrame(data[gender])
         df['model']=df['model'].str.upper()
@@ -116,7 +116,7 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
         ax = sns.boxplot(x="bone", 
                     y="distance",
                     hue="model", 
-                    palette=["r", "b", "g"],
+                    palette=["r", "b", "g", "y"],
                     data=df,
                     width=0.6,
                     showmeans=False,
@@ -139,28 +139,28 @@ def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key=''
     for gender in ['female', 'male']:
         list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
         # Initialize metrics
-        for j,model in enumerate(['skel','new-skel']):
-            for sid in list_of_sids:
-                if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
-                        continue
-                if(exclude is not None):
-                    if sid in exclude:
-                        continue
-                if sid not in os.listdir(os.path.join(output_folder,gender)):
+        
+        for sid in list_of_sids:
+            if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
                     continue
-                # Set Up skeleton inference
-                just_fit_skel = True
-                skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                            debug, gender, just_fit_skel, device,)
-                
-                try:
-                    distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
-                    
+            if(exclude is not None):
+                if sid in exclude:
+                    continue
+            if sid not in os.listdir(os.path.join(output_folder,gender)):
+                continue
+            # Set Up skeleton inference
+            just_fit_skel = True
+            skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
+                                        debug, gender, just_fit_skel, device,)
+            
+            try:
+                distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
+                for j,model in enumerate(['skel','new-skel']):
                     data[gender].append({'distance':distances.loc[(distances['model']==model),metric].values[0][0],
                                             'model': model,
                                             'bone': 'joints', })
-                except Exception as e:
-                        print(f"Subject {sid} from {gender} skipped for boxplot generation joint distance!")
+            except Exception as e:
+                    print(f"Subject {sid} from {gender} skipped for boxplot generation joint distance!")
 
         df=pd.DataFrame(data[gender])
         df['model']=df['model'].str.upper()
@@ -431,7 +431,9 @@ if __name__ == "__main__":
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-    main(**vars(args), device=device, metrics_list = metrics_list.keys(),test_set=test_set, models_to_test = models_to_test)
+    compute_metrics = True
+    if compute_metrics:
+        main(**vars(args), device=device, metrics_list = metrics_list.keys(),test_set=test_set, models_to_test = models_to_test)
     
     for key in metrics_list.keys():
         if key == 'distance':
