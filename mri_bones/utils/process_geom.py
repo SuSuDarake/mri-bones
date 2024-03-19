@@ -229,6 +229,11 @@ def merge_pointclouds_from_paths(list_of_pcd_paths):
     combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_pcd_paths])
     return rudim_pointcloud(points=combined.vertices.view(np.ndarray), ).to_torch()
 
+def merge_pointclouds_from_paths_forced(list_of_pcd_paths):
+    combined_vertices = np.vstack([trimesh.load(mesh_path).vertices for mesh_path in list_of_pcd_paths])
+    # combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_pcd_paths])
+    return rudim_pointcloud(points=combined_vertices.view(np.ndarray), ).to_torch()
+
 def merge_meshes(list_of_mesh_paths):
     return trimesh.util.concatenate(list_of_mesh_paths)
 
