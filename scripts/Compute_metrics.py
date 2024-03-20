@@ -322,7 +322,7 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
                 mean_female, mx_female, std_female, median_female = get_data_s2m('female', 'distance',model)
                 mean_male, mx_male, std_male, median_male = get_data_s2m('male', 'distance',model)
                 with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
-                    if model=='skel_skin_lin_regressor':
+                    if model=='skel_skin_lin_regressorbb':
                         s='ours & '
                     else:
                         s=f'{model.upper()} & '
