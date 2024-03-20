@@ -14,7 +14,7 @@ from glob import glob
 def get_colored_masks_pdf(all_subject_paths, root_path, blacklist):
     from matplotlib.backends.backend_pdf import PdfPages
 
-    pdf_filename = "radius_ulna_fixed_multibone_vis_mpi.pdf"
+    pdf_filename = "dcm_vis_mpi.pdf"
     pdf_filepath = os.path.join(root_path, pdf_filename)
 
     with PdfPages(pdf_filepath) as pdf:
@@ -23,11 +23,12 @@ def get_colored_masks_pdf(all_subject_paths, root_path, blacklist):
                 print(f"{subject_folder} not homogeneous. Skipping")
                 continue
             subject = os.path.basename(subject_folder)
+            gender = os.path.basename(os.path.dirname(subject_folder))
             if subject in blacklist:
                 print(f"{subject} blacklisted. Skipping")
                 continue
             if os.path.isdir(subject_folder):
-                colored_mask_folder = os.path.join(subject_folder, 'colored_masks_forearm_fixed')#'forearm_fix', 'merged')
+                colored_mask_folder = os.path.join(subject_folder, 'png')#'colored_masks_forearm_fixed')#'forearm_fix', 'merged')
                 if not os.path.isdir(colored_mask_folder):
                     print(f"Colored mask folder {colored_mask_folder} does not exist.")
                     colored_mask_folder = os.path.join(subject_folder, 'colored_masks')
@@ -46,7 +47,7 @@ def get_colored_masks_pdf(all_subject_paths, root_path, blacklist):
                 # Create a figure for each file
                 fig, axs = plt.subplots(10, 10, figsize=(30, 30))  # Adjust the subplot grid as needed
                 # fig.suptitle(f"Subject: {subject}", fontsize=16)
-                txt = f"Subdirectory Name:\n{os.path.basename(subject)}"
+                txt = f"Subdirectory Name:\n{gender}/{os.path.basename(subject)}"
                 tb = fig.text(.5, 1.0, txt, ha="center", va="top", fontdict={'fontweight': 'bold', 'color': 'red'},
                               wrap=False, fontsize=10)
                 for i, file in enumerate(files_to_plot):

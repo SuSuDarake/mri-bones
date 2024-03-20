@@ -77,6 +77,50 @@ def fix_tibiafibula_labels(subject_path, forearm_pred_filelist, sid_good_ims):
         radius_ulna_im_path = os.path.join(radius_ulna_dir, im_name)
         cv2.imwrite(radius_ulna_im_path, radius_ulna_fixed)
 
+
+def create_bone_label(subject_path):
+    bone_dir = os.path.join(subject_path, 'bone')
+    os.makedirs(bone_dir, exist_ok=True)
+    n = len(glob(os.path.join(subject_path, 'ALL', '*.png')))
+    for idx in range(n):
+        im_name = 'mri_slice_png_' + str(idx).zfill(5) + '.png'
+
+        # TODO: i also need to update all other masks by masking them zero if tibia-fibula is true
+
+        AT_dir = os.path.join(subject_path, 'AT', im_name)
+        if not os.path.exists(AT_dir):
+            im_name = 'mri_slice_dicom_' + str(idx).zfill(5) + '.png'
+            AT_dir = os.path.join(subject_path, 'AT', im_name)
+
+        Femur_dir = os.path.join(subject_path, 'Femur', im_name)
+        Femur = np.asarray(Image.open(Femur_dir))
+        #Femur = (Femur == 255) *255
+        #cv2.imwrite(Femur_dir, Femur)
+
+        Humerus_dir = os.path.join(subject_path, 'Humerus', im_name)
+        Humerus = np.asarray(Image.open(Humerus_dir))
+        #Humerus = (Humerus == 255) *255
+        #cv2.imwrite(Humerus_dir, Humerus)
+
+        Pelvis_dir = os.path.join(subject_path, 'Pelvis', im_name)
+        Pelvis = np.asarray(Image.open(Pelvis_dir))
+        #Pelvis = (Pelvis == 255)*255
+        cv2.imwrite(Pelvis_dir, Pelvis)
+
+        Tibia_Fibula_dir = os.path.join(subject_path, 'Tibia-Fibula', im_name)
+        Tibia_Fibula = np.asarray(Image.open(Tibia_Fibula_dir))
+        #Tibia_Fibula = (Tibia_Fibula == 255) *255
+
+        Radius_Ulna_dir = os.path.join(subject_path, 'Radius-Ulna', im_name)
+        Radius_Ulna = np.asarray(Image.open(Radius_Ulna_dir))
+        #Radius_Ulna = (Radius_Ulna == 255) *255
+
+        merged = ((Femur == 255) | (Humerus == 255) | (Pelvis == 255) | (Tibia_Fibula == 255) | (Radius_Ulna == 255)) * 255
+
+        bone_path = os.path.join(bone_dir, im_name)
+        cv2.imwrite(bone_path, merged)
+
+
 def recompute_colored_masks(subject_path):
     NUM_IMS = get_num_ims(subject_path)
     folders = {'AT', 'LT', 'VAT', 'Lung', 'Femur', 'Humerus', 'Pelvis', 'Radius-Ulna', 'Teeth', 'Tibia-Fibula'}
@@ -140,6 +184,8 @@ if __name__ == '__main__':
             if sid in config['special_case_list'] and not (args.sid != '-1' and args.sid != sid):
                 print(f"Skipping {sid} due to special case.")
             continue
+        create_bone_label(subject_path)
+        continue
         forearm_fix_paths = get_forearm_dirs(subject_path)
         forearm_prediction_path = forearm_fix_paths['forearm_only_predictions_dir']
         forearm_pred_filelist = glob(os.path.join(forearm_prediction_path, '*.png'))

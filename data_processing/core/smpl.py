@@ -45,6 +45,7 @@ class SmplMachann:
             except IndexError:
                 print(f"Subject {sid} not found in {registered_subject_root}. Skipping.")
                 return False
+            registered_subject_path = registered_subject_path.replace(f'/{sid}', f'/{sid}/_BODY_CONTOUR_pc_pc/')
             # save mri smpl ply
             mri_smpl_path = path.join(registered_subject_path, 'img_0.obj')
             mri_smpl = Mesh(filename=mri_smpl_path)

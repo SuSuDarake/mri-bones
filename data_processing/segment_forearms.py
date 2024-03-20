@@ -30,6 +30,7 @@ def get_forearm_idxs(subject_path):
     # heuristic: ims with > 2 connected components b/w s_idx and e_idx are forearms if no lungs
     possible_forearms_fps = ALL_fps[s_idx:e_idx]
     forearms_fps = []
+    count_lung_seq = 0
     for im_path in possible_forearms_fps:
         lung_path = im_path.replace('/ALL/', '/Lung/')
         lung_mask = cv2.imread(lung_path, cv2.IMREAD_GRAYSCALE)
@@ -41,7 +42,12 @@ def get_forearm_idxs(subject_path):
 
         if nb_blobs > 2:
             if not np.sum(lung_mask/255) > 1000:
+                if count_lung_seq > 3:
+                    break
                 forearms_fps.append(im_path)
+            if np.sum(lung_mask / 255) > 1000:
+                count_lung_seq += 1
+
     new_s_idx = get_im_idx_from_path(forearms_fps[0])
     new_e_idx = get_im_idx_from_path(forearms_fps[-1])
     return new_s_idx, new_e_idx
@@ -59,9 +65,10 @@ def get_trunk_and_forearm_mask_array(forearm_png_paths):
     trunk_mask_arr = []
     forearm_mask_arr = []
     for png_path in forearm_png_paths:
+        #print(png_path)
         ALL_path = png_path.replace('/png/', '/ALL/')
         ALL_mask = cv2.imread(ALL_path, cv2.IMREAD_GRAYSCALE)
-        #ALL_mask_eroded = cv2.erode(ALL_mask, kernel, iterations=1)
+        #ALL_mask_eroded = cv2.erode(ALL_mask, kernel, iterations=3)
         # connected components
         nb_blobs, labels, stats, centroids = cv2.connectedComponentsWithStats(ALL_mask.astype('uint8'),
                                                                               connectivity=4)
@@ -73,16 +80,21 @@ def get_trunk_and_forearm_mask_array(forearm_png_paths):
         nb_blobs -= 1
         sizes = stats[:, -1]
 
-        top_3_blobs = np.argsort(sizes)[-3:]
-        trunk_mask = (labels == top_3_blobs[2] + 1) * 255
-        trunk_mask_arr.append(trunk_mask)
+        if len(sizes) < 3:
+            trunk_mask = (labels == top_3_blobs[-1] + 1) * 255
+            onearm_mask = (labels == top_3_blobs[0] + 1) * 255
+            forearm_mask = ((ALL_mask == 255) & (onearm_mask == 255)) * 255
+        else:
+            top_3_blobs = np.argsort(sizes)[-3:]
+            trunk_mask = (labels == top_3_blobs[2] + 1) * 255
 
-        # forearm mask
-        # 1st forearm mask
-        forearm_mask1 = (labels == top_3_blobs[1] + 1)
-        # 2nd forearm mask
-        forearm_mask2 = (labels == top_3_blobs[0] + 1)
-        forearm_mask = (forearm_mask1 | forearm_mask2) * 255
+            # forearm mask
+            # 1st forearm mask
+            forearm_mask1 = (labels == top_3_blobs[1] + 1)
+            # 2nd forearm mask
+            forearm_mask2 = (labels == top_3_blobs[0] + 1)
+            forearm_mask = (forearm_mask1 | forearm_mask2) * 255
+        trunk_mask_arr.append(trunk_mask)
         forearm_mask_arr.append(forearm_mask)
         #Image.fromarray((forearm_mask).astype(np.uint8)).show()
 
@@ -112,6 +124,8 @@ def get_forearm_only_ims(forearm_png_paths, trunk_mask_arr, idx_start, idx_end, 
             png_path = forearm_png_paths[c]
             # save png
             dcm_path = png_path.replace('/png/', '/dcm/').replace('.png', '.dcm')
+            if 'mri_slice' in dcm_path:
+                dcm_path = dcm_path.replace('_png_', '_dicom_')
             dcm = read_file(dcm_path).pixel_array
             trunk_mask = trunk_mask_arr[c] != 255
             dcm[trunk_mask] = 0
@@ -127,7 +141,7 @@ def get_forearm_only_ims(forearm_png_paths, trunk_mask_arr, idx_start, idx_end, 
 def get_trunk_only_ims(forearm_png_paths, trunk_mask_arr, idx_start, idx_end, forearm_fix_paths, NUM_IMS, IM_SIZE):
     save_folder_path = forearm_fix_paths['trunk_only_pngs_dir']
     os.makedirs(save_folder_path, exist_ok=True)
-    save_folder_path_trunk_binary = forearm_fix_paths['trunk_only_pngs_dir'].replace('forearm_only_pngs','trunk_binary_mask')
+    save_folder_path_trunk_binary = forearm_fix_paths['trunk_only_pngs_dir'].replace('trunk_only_pngs', 'trunk_binary_mask')
     os.makedirs(save_folder_path_trunk_binary, exist_ok=True)
     c = 0
     for idx in range(NUM_IMS):
@@ -138,6 +152,8 @@ def get_trunk_only_ims(forearm_png_paths, trunk_mask_arr, idx_start, idx_end, fo
             png_path = forearm_png_paths[c]
             # save png
             dcm_path = png_path.replace('/png/', '/dcm/').replace('.png', '.dcm')
+            if 'mri_slice' in dcm_path:
+                dcm_path = dcm_path.replace('_png_', '_dicom_')
             dcm = read_file(dcm_path).pixel_array
             trunk_mask = trunk_mask_arr[c] != 255
             dcm[trunk_mask] = 0
@@ -176,6 +192,10 @@ def get_bone_mask_array(path):
         bone_masks_array.append(bone_mask)
     return bone_masks_array
 
+
+def all_same_shape(list_of_arrays):
+    return all(np.shape(arr) == np.shape(list_of_arrays[0]) for arr in list_of_arrays)
+
 def get_dcm_array(path):
     dcm_folder_path = os.path.join(path, 'png_forearm_only')
     dcm_paths = glob(os.path.join(dcm_folder_path, '*'))
@@ -184,7 +204,8 @@ def get_dcm_array(path):
     for p in dcm_paths:
         dcm = cv2.imread(p)
         dcm_array.append(dcm)
-    return dcm_array
+    homogeneous_imsize = all_same_shape(dcm_array)
+    return dcm_array, homogeneous_imsize
 
 def get_forearm_dirs(subject_path):
     forearm_dir_path = os.path.join(subject_path, 'forearm_fix')
@@ -251,9 +272,11 @@ def mask2img(mask, palette):
             image[j, i] = palette[mask[j, i]]
     return image
 
-def get_merged_labels(forearm_pred_filelist, trunk_pred_filelist, merge_path, NUM_IMS):
+def get_merged_labels(forearm_pred_filelist, trunk_pred_filelist, merge_path, NUM_IMS, save_colored_mask=False):
+    forearm_pred_filelist.sort()
     os.makedirs(merge_path.replace('merged', 'trunk_colored_mask'), exist_ok=True)
     os.makedirs(merge_path.replace('merged', 'forearm_colored_mask'), exist_ok=True)
+    merged_array = []
     for i in range(NUM_IMS):
         fp_merged = forearm_pred_filelist[i].replace('forearm_only_predictions', 'merged')
         fp_trunk = forearm_pred_filelist[i].replace('forearm_only_predictions', 'trunk_colored_mask')
@@ -261,16 +284,32 @@ def get_merged_labels(forearm_pred_filelist, trunk_pred_filelist, merge_path, NU
         forearm_pred = np.asarray(Image.open(forearm_pred_filelist[i]))
         trunk_pred = np.asarray(Image.open(trunk_pred_filelist[i]))
         merged = forearm_pred + trunk_pred
+        merged_array.append(merged)
         #if (merged.max() > forearm_pred.max()) and (merged.max() > trunk_pred.max()):
         #    print()
-        colored_merged_mask = Image.fromarray((mask2img(merged, palette) * 255).astype(np.uint8))
-        colored_merged_mask.save(fp_merged)
-        colored_forearm_mask = Image.fromarray((mask2img(forearm_pred, palette) * 255).astype(np.uint8))
-        colored_forearm_mask.save(fp_forearm)
-        colored_trunk_mask = Image.fromarray((mask2img(trunk_pred, palette) * 255).astype(np.uint8))
-        colored_trunk_mask.save(fp_trunk)
+        if save_colored_mask:
+            colored_merged_mask = Image.fromarray((mask2img(merged, palette) * 255).astype(np.uint8))
+            colored_merged_mask.save(fp_merged)
+            colored_forearm_mask = Image.fromarray((mask2img(forearm_pred, palette) * 255).astype(np.uint8))
+            colored_forearm_mask.save(fp_forearm)
+            colored_trunk_mask = Image.fromarray((mask2img(trunk_pred, palette) * 255).astype(np.uint8))
+            colored_trunk_mask.save(fp_trunk)
+    return merged_array
 
-    print("Success")
+def overwrite_new_masks(subject_path, merged_mask_arr, idx_start, idx_end, NUM_IMS):
+
+    for idx in range(NUM_IMS):
+        labels_present = np.unique(merged_mask_arr[idx])
+        label_list = []
+        for i in range(len(labels_present)):
+            label = labels_present[i]
+            for k, v in palette_raw.items():
+                if v['Pixel'] == label:
+                    mask_type = k
+                    label_list.append(mask_type)
+        print(label_list)
+
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Overwrites config arguments')
@@ -307,6 +346,8 @@ if __name__ == '__main__':
     for key in palette.keys():
         data[palette[key]['Pixel']] = tuple(palette[key]['value'])
     palette = data
+    with open(config['palette_color'],'r') as file:
+        palette_raw = json.load(file)
 
     args = parser.parse_args()
 
@@ -321,7 +362,7 @@ if __name__ == '__main__':
             if sid in config['special_case_list'] and not (args.sid != '-1' and args.sid != sid):
                 print(f"Skipping {sid} due to special case.")
             continue
-
+        pbar.set_description(f"Processing: {sid}")
         NUM_IMS = get_num_ims(subject_path)
         IM_SIZE = get_im_size(subject_path)
 
@@ -349,7 +390,7 @@ if __name__ == '__main__':
         assert os.path.exists(forearm_only_images_path)
         forearm_prediction_path = forearm_fix_paths['forearm_only_predictions_dir']
 
-        if not len(glob(os.path.join(forearm_prediction_path, '*.png'))) > 2 and not args.force_recompute:
+        if len(glob(os.path.join(forearm_prediction_path, '*.png'))) > 2 and not args.force_recompute:
             print(f"Data exists for {sid}. Skipping.")
         else:
             predictor.predict_from_files(list_of_lists_or_source_folder=forearm_only_images_path,
@@ -365,7 +406,7 @@ if __name__ == '__main__':
         assert os.path.exists(trunk_only_images_path)
         trunk_prediction_path = forearm_fix_paths['trunk_only_predictions_dir']
 
-        if not len(glob(os.path.join(trunk_prediction_path, '*.png'))) > 2 and not args.force_recompute:
+        if len(glob(os.path.join(trunk_prediction_path, '*.png'))) > 2 and not args.force_recompute:
             print(f"Data exists for {sid}. Skipping.")
         else:
             predictor.predict_from_files(list_of_lists_or_source_folder=trunk_only_images_path,
@@ -383,10 +424,8 @@ if __name__ == '__main__':
         assert len(forearm_pred_filelist) == len(trunk_pred_filelist)
         merge_path = os.path.join(forearm_fix_paths['merged_dir'])
         # merge masks
-        get_merged_labels(forearm_pred_filelist, trunk_pred_filelist, merge_path, NUM_IMS)
-
-
-
+        merged_mask_arr = get_merged_labels(forearm_pred_filelist, trunk_pred_filelist, merge_path, NUM_IMS, save_colored_mask=True)
+        #overwrite_new_masks(subject_path, merged_mask_arr, idx_start, idx_end, NUM_IMS)
 
         #for fp in forearm_pred_filelist:
         #    filename = os.path.basename(fp)
@@ -410,6 +449,11 @@ def idea():
             # run one prediction by removing the big one -> improved arms
 
         # merge predictions into final candidate
+
+    # use start and end idx to replace the bone and tissue masks in individual folders for forearm+trunk ims only
+    # do it for all subjects
+    # create pdf of colored mask and create a whitelist
+    # use images from whitelist to train a new model
 
     # -> generate pdf
 
