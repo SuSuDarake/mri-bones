@@ -26,16 +26,36 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
     # Split you data into chunks
     full_list = []
     process_batch = []
-    if(args.sequence_id == "all"):
+    #if(args.sequence_id == "all"):
+    #    # Parse entire datase
+    #    for gender in ['female', 'male']:
+    #        list_of_sids = sorted([j for j in os.listdir(os.path.join(dataset_path, gender)) if os.path.isdir(os.path.join(dataset_path, gender,j))])
+    #        full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
+    #    process_batch = list(chunks(full_list, batch_size)) 
+    #else:
+    #    full_list = [_job(sequence_id=sequence_id, gender=gender),]
+    #    process_batch = list(chunks(full_list, batch_size)) 
+    #    batch_size=1
+
+    # Evaluate on test set
+    if("TEST_SET" in os.environ):
+        print("ON TEST SET")
         # Parse entire datase
-        for gender in ['female', 'male']:
-            list_of_sids = sorted([j for j in os.listdir(os.path.join(dataset_path, gender)) if os.path.isdir(os.path.join(dataset_path, gender,j))])
-            full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
+        full_list = []
+        list_of_sids = ['03265', '03414', '03415']
+        full_list.extend([ _job(sequence_id=sequence_id, gender='female') for sequence_id in list_of_sids])
+        list_of_sids = ['03344']
+        full_list.extend([ _job(sequence_id=sequence_id, gender='male') for sequence_id in list_of_sids])
+        
+        
+        
+        #list_of_sids = sorted(open('splits/splits_hit/female/test.txt', 'r').read().split('\n'))
+        #full_list.extend([ _job(sequence_id=sequence_id, gender='female') for sequence_id in list_of_sids])
+        #list_of_sids = sorted(open('splits/splits_hit/male/test.txt', 'r').read().split('\n'))
+        #full_list.extend([ _job(sequence_id=sequence_id, gender='male') for sequence_id in list_of_sids])
+
+        #full_list = full_list[:5] # BUG
         process_batch = list(chunks(full_list, batch_size)) 
-    else:
-        full_list = [_job(sequence_id=sequence_id, gender=gender),]
-        process_batch = list(chunks(full_list, batch_size)) 
-        batch_size=1
     
     # If start_from is added crop the list
     list_of_all_ids = [item.sequence_id for item in full_list]
@@ -77,6 +97,14 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
     data = {'male': [], 'female': []}
     for gender in ['female', 'male']:
         list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
+        if("TEST_SET" in os.environ):
+            print("ON TEST SET")
+            list_of_sids = sorted(open(f'splits/splits_hit/{gender}/test.txt', 'r').read().split('\n'))
+            list_of_sids = ['03265', '03414', '03415','03344']
+
+            
+            #list_of_sids = list_of_sids[:5] # BUG
+
         # Initialize metrics
         
         for sid in list_of_sids:
@@ -123,11 +151,13 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
                     showfliers=False)
 
         # Add a title
-        plt.title(f"Box Plot of OSSO/SKEL prediction {key} to GT for {gender}")
+        #plt.title(f"Box Plot of OSSO/SKEL prediction {key} to GT for {gender}")
 
         # Add labels to the axes
-        plt.ylabel(f"Distance {metric} in (mm)")
-        plt.xlabel("Bone groups")
+        #plt.ylabel(f"Distance {metric} in (mm)")
+        #plt.xlabel("Bone groups")
+        from matplotlib.ticker import FormatStrFormatter
+        plt.gca().yaxis.set_major_formatter(FormatStrFormatter('%d mm'))
         # Sometimes ou just love Python for doing unhinged stuff like this!
         #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
         plt.savefig(os.path.join(output_folder,f"{key}_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
@@ -204,8 +234,9 @@ def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',de
                 continue
             just_fit_skel = True
             try:
-                skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                                    debug, gender, just_fit_skel, device,)
+                skel_inf = skeletonInference(dataset_path=dataset_path, sequence_id=sid, 
+                                             output_folder=output_folder, description=description, 
+                                             threads=threads, debug=debug, gender=gender, just_fit_skel=just_fit_skel, device=device,)
                 distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),skiprows=0, index_col=0)
             except:
                 print(f'Distance file not available for {gender}/{sid}')
@@ -291,7 +322,7 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
         if metric=='skel_optim_distance':
             continue
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'w') as latex:
-            latex.write('\\begin{table}[]\n')
+            latex.write('\\begin{table}[t]\n')
             latex.write('\\centering\n')
             latex.write('\\begin{tabular}{@{}cccccccccccc@{}}\n')
             latex.write('\\toprule\n')

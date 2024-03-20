@@ -30,7 +30,7 @@ import os
 # All lbfgs
 default_optimizer= {
                     'lr': 0.5,
-                    'max_iter': 300 if 'FASTER_OPT' not in os.environ else 10,
+                    'max_iter': 100 if 'FASTER_OPT' not in os.environ else 10,
                     'line_search_fn': 'strong_wolfe',
                     'tolerance_change': 1e-6 if 'FASTER_OPT' not in os.environ else 1.,
                 }
@@ -340,7 +340,7 @@ def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_sca
             [{
                 'id': 0,
                 'optimizer': default_optimizer,
-                'num_steps': 10 if 'FASTER_OPT' not in os.environ else 1, # change this (num _steps)? no do another thing
+                'num_steps': 4 if 'FASTER_OPT' not in os.environ else 1, # change this (num _steps)? no do another thing
                 'bones': ['Humerus', "Radius-Ulna", "Pelvis", "Tibia-Fibula", "Femur"],
                 'weights':
                 {

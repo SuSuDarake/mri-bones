@@ -322,6 +322,6 @@ class skeletonFitting(object):
     
     # Getting bones paths
     def get_bone_path(self, bone: int, batch_idx: str):
-        return os.path.join(self._dataset_path, self._batch[batch_idx].gender, self._batch[batch_idx].sequence_id, "pc", f"{bone}_CONTOUR_pc.ply") #_CONTOUR_pc_corrected
+        return os.path.join(self._dataset_path, self._batch[batch_idx].gender, self._batch[batch_idx].sequence_id, "pc", f"{bone}_CONTOUR_pc_corrected.ply") #_CONTOUR_pc_corrected
     
     
