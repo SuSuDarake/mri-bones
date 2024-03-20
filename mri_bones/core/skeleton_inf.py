@@ -24,7 +24,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 from mri_bones.utils.bones import *
-from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, rudim_mesh, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
+from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel
@@ -256,12 +256,12 @@ class skeletonInference(object):
             subf = 'v15_pretrained_femaleB_compfixed_nomri_mribones'
         else:
             subf = 'v15_pretrainedB_compfixed_nomri_mribones'
-        hit_path = os.path.join(hit_path, subf, 'HIT_bone_meshes', 'meshes', 'epoch=00000_step=00000')
+        hit_path = os.path.join(hit_path, subf, 'test', 'meshes', 'epoch=00000_step=00000')
         hit_skeleton_path = None
         
         for subject in os.listdir(hit_path):
             if self._sequence_id in subject:
-                hit_skeleton_path = os.path.join(hit_path, subject, 'BONE.ply')
+                hit_skeleton_path = os.path.join(hit_path, subject, 'BONE.obj')
                 
         return hit_skeleton_path, 
     
@@ -390,9 +390,6 @@ class skeletonInference(object):
                     bone_path = [os.path.join(self._models_to_test[model]['path'], f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
                 
                 combined_mesh = merge_meshes_from_paths(bone_path)
-                # TODO : correct lines to remove sacrum
-                # if bone == 'Pelvis' and model!='osso':
-                #     combined_mesh = rudim_mesh(vertices = combined_mesh.vertices[self.SKEL_BONE_SEG['Pelvis']['mask_v']], faces = combined_mesh.vertices[self.SKEL_BONE_SEG['Pelvis']['mask_f']]) #Doesn't run
                 # Launch comparisons (in distance)
                 s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='m2p', device=self._device)
                 s2m_distance = torch.sqrt(s2m_distance)
