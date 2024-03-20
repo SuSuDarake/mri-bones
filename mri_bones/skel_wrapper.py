@@ -26,6 +26,7 @@ from mri_bones.utils.process_geom import get_submesh
 
 # external deps
 from skel.alignment.aligner import SkelFitter, load_smpl_seq
+from skel.skel_model import SKEL
 from aitviewer.renderables.skel import SKELSequence
 
 
@@ -43,11 +44,14 @@ def skel_wrapper(func):
     return wrap
 
 @skel_wrapper
-def create_skel_layer(data, output_folder, description, threads, debug, gender, force=False, device='cuda:0', freevert_mesh=None):
+def create_skel_layer(data, output_folder, description, threads, debug, gender, force=False, device='cuda:0', freevert_mesh=None, new_regressor_path=None):
     # If debug and result pickle exists
     if(not os.path.exists(os.path.join(output_folder, "skel.pkl")) or debug or True): 
-        batch_size = 5
+        batch_size = 2
         skel_fitter = SkelFitter(gender=gender, device=device)
+        if(new_regressor_path is not None):
+            from skel.skel_model import SKEL
+            skel_fitter.skel  = SKEL(gender=gender, custom_joint_reg_path=new_regressor_path).to(device)
         skel_seq = skel_fitter.fit(np.repeat(data['trans'].reshape(1,-1), batch_size, axis=0).reshape(batch_size,-1), 
                                 np.repeat(data['betas'].reshape(1,-1), batch_size, axis=0).reshape(batch_size,-1)[:,:10], 
                                 np.repeat(np.hstack((data['global_rot'], data['pose'], np.zeros(6))).reshape(1,-1), batch_size, axis=0).reshape(batch_size,-1), 
@@ -78,7 +82,7 @@ def run_skel_seq_fit(skel_layer, skel_seq, output_folder, description, threads, 
                             )
     
 @modules_aesthetic_wrapper
-def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, gender, force=False, device='cuda:0', freevert_mesh=None):
+def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, gender, new_regressor_path=None ,force=False, device='cuda:0', freevert_mesh=None):
     # Open folder
     # If pickle or npz
     if('pkl' in pathlib.Path(smpl_data_path).suffix):
@@ -90,7 +94,7 @@ def run_skel_proc(smpl_data_path, output_folder, description, threads, debug, ge
         return False
     # Create skel layer
     if(not os.path.exists(os.path.join(output_folder, "skel.pkl"))):
-        skel_layer, skel_seq = create_skel_layer(data=data, output_folder=output_folder, description=description, threads=threads, debug=debug, gender=gender, force=force, device=device, freevert_mesh=freevert_mesh)
+        skel_layer, skel_seq = create_skel_layer(data=data, output_folder=output_folder, new_regressor_path=new_regressor_path, description=description, threads=threads, debug=debug, gender=gender, force=force, device=device, freevert_mesh=freevert_mesh)
 
         pickle.dump(skel_layer, open(os.path.join(output_folder, "skel.pkl"), 'wb'))
         pickle.dump(skel_seq, open(os.path.join(output_folder, "skel_seq.pkl"), 'wb'))
