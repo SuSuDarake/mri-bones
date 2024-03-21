@@ -215,9 +215,48 @@ sacrum_vert_mask = {
     'female': torch.tensor(sacrum_vert_mask_female, dtype=torch.int64),
     'male':torch.tensor(sacrum_vert_mask_male, dtype=torch.int64),
 }
+sacrum_face_mask_female = pickle.load(open("data/pelvis_nosacrum_face_indices_female.pkl", "rb"))
+sacrum_face_mask_male = pickle.load(open("data/pelvis_nosacrum_face_indices_male.pkl", "rb"))
+sacrum_face_mask = {
+    'female': torch.tensor(sacrum_face_mask_female, dtype=torch.int64),
+    'male':torch.tensor(sacrum_face_mask_male, dtype=torch.int64),
+}
 # Change colour for sacrum (through sacrum vert ids)
 SKEL_COLOR['female'].reshape(-1,4)[list(set((VERT_TO_PART_SKEL_FEMALE == 0).nonzero()[0]) - set(sacrum_vert_mask_female))] = binary_transparency[0]
 SKEL_COLOR['male'].reshape(-1,4)[list(set((VERT_TO_PART_SKEL_MALE == 0).nonzero()[0]) - set(sacrum_vert_mask_male))] = binary_transparency[0]
 SKEL_COLOR['female'] = SKEL_COLOR['female'].flatten()
 SKEL_COLOR['male'] = SKEL_COLOR['male'].flatten()
 #========================================================================== 
+
+# Computebone face and verts masks
+from functools import lru_cache
+
+#@lru_cache(maxsize=None)
+def precompute_skel_bone_masks(device, gender):
+    skel_bone_masks = {}
+    print("WARNING: Sacral bone faces are not removed (only faces) !!!")
+    for bone in GT_BONES:
+        # If bone is belvis remove Sacrm
+        mask_v = torch.tensor(VERT_TO_PART_SKEL[gender], device=device, dtype=torch.uint8)
+        mask_f = torch.tensor(FACE_TO_PART_SKEL[gender], device=device, dtype=torch.uint8)
+        
+        mask_v_ = torch.zeros_like(mask_v, device=device, dtype=torch.bool)
+        mask_f_ = torch.zeros_like(mask_f, device=device, dtype=torch.bool)
+        
+        for skel_bone_name in bone_to_bone_correspondances['skel'][bone]:
+            mask_v_ |= torch.where(mask_v == skel_joints_name.index(skel_bone_name), True, mask_v_)
+            mask_f_ |= torch.where(mask_f == skel_joints_name.index(skel_bone_name), True, mask_f_)
+        skel_bone_masks[bone] = {'mask_v': mask_v_.nonzero().squeeze(), 'mask_f': mask_f_.nonzero().squeeze()}
+    # Remove sacrum
+    skel_bone_masks['Pelvis']['mask_v'] = sacrum_vert_mask[gender].to(device)
+    skel_bone_masks['Pelvis']['mask_f'] = sacrum_face_mask[gender].to(device)
+    return skel_bone_masks
+
+print()
+print("Precomputing the SKEL bone masks")
+print()
+device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+PRECOMPUTED_SKEL_BONE_MASKS = {
+    "male": precompute_skel_bone_masks(device, "male"),
+    "female": precompute_skel_bone_masks(device, "female")    
+}
