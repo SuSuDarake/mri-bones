@@ -25,36 +25,16 @@ import matplotlib.pyplot as plt
 
 from mri_bones.utils.bones import *
 from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
-from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances
+from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, PRECOMPUTED_SKEL_BONE_MASKS
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel
 from mri_bones.core.fitting_stages import param_pack
 from mri_bones.geometry.objectives import chamfer_distance
-# from mri_bones.core.optim import precompute_skel_bone_masks 
 from mri_bones.utils.misc import exception_handle
 from mri_bones.core.meshviewer import MeshViewer
 from deps.SKEL.skel.skel_model import SKEL
 import open3d as o3d
 import copy
-
-def precompute_skel_bone_masks(device, gender):
-    skel_bone_masks = {}
-    print("WARNING: Sacral bone faces are not removed (only faces) !!!")
-    for bone in GT_BONES:
-        # If bone is belvis remove Sacrm
-        mask_v = torch.tensor(VERT_TO_PART_SKEL[gender], device=device, dtype=torch.uint8)
-        mask_f = torch.tensor(FACE_TO_PART_SKEL[gender], device=device, dtype=torch.uint8)
-        
-        mask_v_ = torch.zeros_like(mask_v, device=device, dtype=torch.bool)
-        mask_f_ = torch.zeros_like(mask_f, device=device, dtype=torch.bool)
-        
-        for skel_bone_name in bone_to_bone_correspondances['skel'][bone]:
-            mask_v_ |= torch.where(mask_v == skel_joints_name.index(skel_bone_name), True, mask_v_)
-            mask_f_ |= torch.where(mask_f == skel_joints_name.index(skel_bone_name), True, mask_f_)
-        skel_bone_masks[bone] = {'mask_v': mask_v_.nonzero().squeeze(), 'mask_f': mask_f_.nonzero().squeeze()}
-    # Remove sacrum
-    skel_bone_masks['Pelvis']['mask_v'] = sacrum_vert_mask[gender].to(device)
-    return skel_bone_masks
 
 def load_geometries(source_path, target_path, source_type='pc', target_type='pc'):
     if source_type == 'pc':
@@ -98,7 +78,7 @@ class skeletonInference(object):
         self.new_skel_distances={}
         self.hit_distances = []
         
-        self.SKEL_BONE_SEG = precompute_skel_bone_masks(device, self._gender)
+        self.SKEL_BONE_SEG = PRECOMPUTED_SKEL_BONE_MASKS[self._gender]
         
         # Set paths
         assert os.path.exists(os.path.join(dataset_path, gender, sequence_id))
@@ -148,7 +128,7 @@ class skeletonInference(object):
         
         data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "pc")
         
-        #freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0_freev.ply" )
+        #freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0_freev.obj" )
         freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "img_0_freev.ply" )
         
         #smpl_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0.obj" )
