@@ -74,7 +74,7 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         print()
         print(f"Processing {sequence_id_} from gender: {gender_} out of path {dataset_path}")
         print()
-        skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device,)
+        skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device=device,)
         for metric in metrics_list:
             if metric=='skel_optim_distance' and not set(optim_config).issubset(set(os.listdir(
                                                           os.path.join(output_folder,gender_,sequence_id_)
@@ -121,7 +121,7 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
             # Set Up skeleton inference
             just_fit_skel = True
             skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                        debug, gender, just_fit_skel, device,)
+                                        debug, gender, just_fit_skel, device=device,)
                     
                    
             distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
@@ -181,7 +181,7 @@ def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key=''
             # Set Up skeleton inference
             just_fit_skel = True
             skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                        debug, gender, just_fit_skel, device,)
+                                        debug, gender, just_fit_skel, device=device,)
             
             try:
                 distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')

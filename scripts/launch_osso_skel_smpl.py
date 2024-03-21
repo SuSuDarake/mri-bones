@@ -60,7 +60,7 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         print(f"Processing {sequence_id_} from gender: {gender_} out of path {args.dataset_path}")
         print()
         # Set Up skeleton inference
-        skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device,)
+        skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device=device,)
         # Open log and close it at the end of the loop with session
         if(not debug):
             with open(skel_inf._log_path, "a") as log:

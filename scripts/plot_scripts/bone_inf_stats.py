@@ -45,7 +45,7 @@ def main(dataset_path, exclude, output_folder, description, threads, debug, metr
                     # Set Up skeleton inference
                     just_fit_skel = True
                     skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                                debug, gender, just_fit_skel, device,)
+                                                debug, gender, just_fit_skel, device=device,)
                     try:
                         # Get results path
                         distances = np.load(skel_inf.get_metric_file_path('distance', gender, sid, "npz"), allow_pickle=True)
