@@ -21,7 +21,7 @@ from typing import Optional, Tuple
 from numpy.typing import ArrayLike
 
 import mri_bones.utils.bones as bones
-from mri_bones.geometry.objectives import py3d_point_mesh_face_distance
+from mri_bones.geometry.objectives import py3d_point_mesh_face_distance, chamfer_distance
 
 
 
@@ -141,10 +141,21 @@ def compare_bone_mesh_to_pcd_rudim(vertices, faces, points, type="p2m", device='
         print(f"Metric {type} is not implemented! None result")
         return None
 
+def compare_bone_pcd_to_pcd_rudim(vertices, points, device='cpu', dtype=torch.float32):
+    
+    v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
+                                                x=vertices.unsqueeze(0).to(device),
+                                                y=points.to(dtype=dtype,device=device).unsqueeze(dim=0))
+    return p2v_dist_sqr, v2p_dist_sqr, p2v_dist,  v2p_dist
+
 def compare_bone_mesh_to_pcd(mesh, pcd, type="p2m", device='cpu', dtype=torch.float32):
-    assert type=="p2m" or type=="m2p"
-    s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd_rudim(
-        vertices=mesh.vertices.to(dtype), faces=mesh.faces, points=pcd.points, type=type, device=device, dtype=dtype)
+    assert type=="p2m" or type=="m2p" or type=="p2p"
+    if type=="p2m" or type=="m2p":
+        s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd_rudim(
+            vertices=mesh.vertices.to(dtype), faces=mesh.faces, points=pcd.points, type=type, device=device, dtype=dtype)
+    else:
+        s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_pcd_to_pcd_rudim(
+            vertices=mesh.vertices.to(dtype),  points=pcd.points,  device=device, dtype=dtype)
     return s2m_distance.cpu(), m2s_distance.cpu() if m2s_distance is not None else None, s2m_inds.cpu(), m2s_inds.cpu() if m2s_inds is not None else None
 
 def compare_bone_mesh_to_pcd_rigid_optim(mesh_list, pcd_list, device='cpu', dtype=torch.float32):
@@ -221,9 +232,9 @@ def open_pcd_from_path_batch(mesh_paths):
     meshes = [trimesh.load(mesh_path) for mesh_path in mesh_paths]
     return [rudim_pointcloud(points=mesh.vertices.view(np.ndarray)).to_torch() for mesh in meshes]
 
-def merge_meshes_from_paths(list_of_mesh_paths):
+def merge_meshes_from_paths(list_of_mesh_paths , device =  'cpu'):
     combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_mesh_paths])
-    return rudim_mesh(vertices=combined.vertices.view(np.ndarray), faces=combined.faces.view(np.ndarray)).to_torch()
+    return rudim_mesh(vertices=torch.tensor(combined.vertices.view(np.ndarray), device = device), faces=torch.tensor(combined.faces.view(np.ndarray), device = device))
 
 def merge_pointclouds_from_paths(list_of_pcd_paths):
     combined = trimesh.util.concatenate([trimesh.load(mesh_path) for mesh_path in list_of_pcd_paths])

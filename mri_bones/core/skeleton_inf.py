@@ -24,7 +24,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 from mri_bones.utils.bones import *
-from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
+from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, rudim_mesh, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, PRECOMPUTED_SKEL_BONE_MASKS
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel
@@ -236,12 +236,12 @@ class skeletonInference(object):
             subf = 'v15_pretrained_femaleB_compfixed_nomri_mribones'
         else:
             subf = 'v15_pretrainedB_compfixed_nomri_mribones'
-        hit_path = os.path.join(hit_path, subf, 'test', 'meshes', 'epoch=00000_step=00000')
+        hit_path = os.path.join(hit_path, subf, 'HIT_bone_meshes', 'meshes', 'epoch=00000_step=00000')
         hit_skeleton_path = None
         
         for subject in os.listdir(hit_path):
             if self._sequence_id in subject:
-                hit_skeleton_path = os.path.join(hit_path, subject, 'BONE.obj')
+                hit_skeleton_path = os.path.join(hit_path, subject, 'BONE.ply')
                 
         return hit_skeleton_path, 
     
@@ -250,7 +250,8 @@ class skeletonInference(object):
         for j in models_to_test:
             self._models_to_test[j] = {}
             self._models_to_test[j]['path'] = os.path.join(self._output_folder, self._gender, self._sequence_id, j)
-            self._models_to_test[j]['distances'] = {}
+            self._models_to_test[j]['bone_distances'] = {}
+            self._models_to_test[j]['skel_distances'] = {}
         
 
 
@@ -272,11 +273,15 @@ class skeletonInference(object):
                 self.define_model_paths(models_to_test)
                 data_struct = self.compute_metrics_distance()
                 for model in self._models_to_test.keys():
-                    
-                    pickle_path=os.path.join(self._output_folder,self._gender,self._sequence_id,'results',f"metrics_{type}_{model}.pickle")
-                    elem = self._models_to_test[model]['distances']
-                    with open(pickle_path,'wb') as handle:
-                        pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
+                    for key in ['bone_distances', 'skel_distances']:
+                        if key in self._models_to_test[model].keys() and len(self._models_to_test[model][key])!=0:
+
+                            pickle_path=os.path.join(self._output_folder,self._gender,self._sequence_id,'results',f"metrics_{key}_{model}.pickle")
+
+                            elem = self._models_to_test[model][key]
+                            with open(pickle_path,'wb') as handle:
+                                pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
+
                 self.print_save_table(data_struct, file_txt, file_csv, file_npz)
             elif(type=='skel_optim_distance'):
                 self._optim_config = optim_config
@@ -360,8 +365,8 @@ class skeletonInference(object):
             self.gt_pcd[bone]=combined_pcd_gt.points
             print(f"Computing distances for bone {bone}")
             for model in self._models_to_test.keys():
-                if bone not in self._models_to_test[model]['distances'].keys():
-                    self._models_to_test[model]['distances'][bone]=[]
+                if bone not in self._models_to_test[model]['bone_distances'].keys():
+                    self._models_to_test[model]['bone_distances'][bone]=[]
                 if model == 'osso':
                     bone_path = [os.path.join(self._models_to_test[model]['path'], "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone]]
                 elif model == 'hit':
@@ -370,36 +375,46 @@ class skeletonInference(object):
                     bone_path = [os.path.join(self._models_to_test[model]['path'], f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
                 
                 combined_mesh = merge_meshes_from_paths(bone_path)
+                # TODO : correct lines to remove sacrum
+                if bone == 'Pelvis' and model != 'osso':
+                    combined_mesh = rudim_mesh(vertices = combined_mesh.vertices[self.SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu')], faces = combined_mesh.faces[self.SKEL_BONE_SEG['Pelvis']['mask_f'].to('cpu')])
                 # Launch comparisons (in distance)
-                s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='m2p', device=self._device)
-                s2m_distance = torch.sqrt(s2m_distance)
-                self._models_to_test[model]['distances'][bone].extend(1000*s2m_distance)
+                    
+                if 'mesh' not in self._models_to_test[model]:
+                    self._models_to_test[model]['mesh'] = combined_mesh
+                else:
+                    new_faces = torch.cat([self._models_to_test[model]['mesh'].faces, combined_mesh.faces])
+                    new_vertices = torch.cat([self._models_to_test[model]['mesh'].vertices, combined_mesh.vertices])
+                    self._models_to_test[model]['mesh'] = rudim_mesh(vertices = new_vertices, faces = new_faces)
+                s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='p2p', device=self._device)
+                if self._sequence_id == 'JKneu_':
+                    print()
                 
-                s2m_mean, s2m_max, s2m_std, s2m_median = s2m_distance.mean().item(), s2m_distance.max().item(), s2m_distance.std().item(), s2m_distance.median().item()
+                self._models_to_test[model]['bone_distances'][bone].extend(1000*torch.sqrt(s2m_distance))
+                
+                s2m_mean, s2m_max, s2m_std, s2m_median = torch.sqrt(s2m_distance).mean().item(), torch.sqrt(s2m_distance).max().item(), torch.sqrt(s2m_distance).std().item(), torch.sqrt(s2m_distance).median().item()
                 data_struct.append({
                     'bone': bone,
                     'model': model,
                     'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "s2m_std": s2m_std*1000., "s2m_median": s2m_median*1000.}
                     })
-        if self._hit_skeleton_path is not None:
-            self._models_to_test['hit'] = {}
-            self._models_to_test['hit']['path'] = self._hit_skeleton_path
-            self._models_to_test['hit']['distances'] = []
-            # all_gt_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, 'pc', 'BONES_CONTOUR_pc_corrected.ply')
-            all_gt_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, 'mri_smpl.ply')
-            translation_matrix = [[ 0.02239837,  0.04753974, -0.99861819, -0.03693778],
-                                    [-0.99882991,  0.04388801, -0.02031381,  0.21617536],
-                                    [ 0.04286165,  0.99790471,  0.04846714,  0.94175811],
-                                    [ 0.,          0.,          0.,          1.        ]]
-            # vis_source_target(self._hit_skeleton_path.replace('BONE','smpl'), all_gt_path, translation_matrix)
-            hit_skeleton = merge_meshes_from_paths([self._hit_skeleton_path])
+                if s2m_max > 100:
+                    print()
+        all_models = list(self._models_to_test.keys())
+        all_models.append('hit')
+        for model in all_models:
             combined_pcd_gt = merge_pointclouds_from_paths_forced(list(self._gt_pc_paths.values()))
-
-            
-
-            s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = hit_skeleton, pcd = combined_pcd_gt, type='m2p', device = self._device)
-            
-            self._models_to_test['hit']['distances'].extend(1000*torch.sqrt(s2m_distance))
+            if model == 'hit' and self._hit_skeleton_path is not None:
+                self._models_to_test['hit'] = {}
+                self._models_to_test['hit']['path'] = self._hit_skeleton_path
+                self._models_to_test['hit']['skel_distances'] = []
+                self._models_to_test[model]['mesh'] = merge_meshes_from_paths([self._hit_skeleton_path])
+            s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = self._models_to_test[model]['mesh'], pcd = combined_pcd_gt, type='p2p', device = self._device)
+            self._models_to_test[model]['skel_distances'] = 1000*torch.sqrt(s2m_distance)
+            if np.max(self._models_to_test[model]['skel_distances'][0].tolist())>100:
+                print()
+        if np.mean(self._models_to_test['hit']['skel_distances'][0].tolist())<np.mean(self._models_to_test['skel_skin_lin_regressor']['skel_distances'][0].tolist()):
+            print()
         return  data_struct
     
     def compute_skel_optim_distance(self,)->None:
