@@ -109,7 +109,7 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
                         #print(traceback.format_exc())
         df=pd.DataFrame(data[gender])
         df['model']=df['model'].str.upper()
-        df['model']=df['model'].str.replace('SKEL_SKIN_LIN_REGRESSOR','ours')
+        df['model']=df['model'].str.replace('SKEL_SKIN_LIN_REGRESSORs','ours')
         # print(tabulate(df, headers='keys', tablefmt='psql'))
         # df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
         sns.set_theme(style="darkgrid")

@@ -29,7 +29,7 @@ with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'test.txt
 
 metric_name = {'distance':['mean', 'max', 'std', 'median'], 'skel_optim_distance':['mean','max'], 'joint_distance':['Distance']}
 metrics_list = {}
-m = ["distance","skel_optim_distance"]
+m = ["distance",]
 if type(m)==str:
     m = [m]
 for i in m:
