@@ -24,7 +24,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 from mri_bones.utils.bones import *
-from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, rudim_mesh, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
+from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, rudim_mesh, rudim_pointcloud, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, PRECOMPUTED_SKEL_BONE_MASKS
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel
@@ -267,10 +267,10 @@ class skeletonInference(object):
             self._hit_skeleton_path, = self.retrieve_hit_subject(hit_path)
         else:
             self._hit_skeleton_path = None
-        
+        if type == 'distance' or type == 'joint_distance':
+            self.define_model_paths(models_to_test)
         if(not os.path.exists(file_csv) or F):
             if(type == 'distance'):
-                self.define_model_paths(models_to_test)
                 data_struct = self.compute_metrics_distance()
                 for model in self._models_to_test.keys():
                     for key in ['bone_distances', 'skel_distances']:
@@ -438,6 +438,8 @@ class skeletonInference(object):
                                                     dJ=skel_opt.dJ,
                                                     poses_type='skel', 
                                                     skelmesh=True)
+            if self._debug:          
+                self.save_skel_mesh_from_optim(path_optim, output_betas)
             p2v_dist_list = []
             for bone in colour_bones:
                 combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]])
@@ -449,8 +451,17 @@ class skeletonInference(object):
             distance_skel_optim.loc['mean', self._optim_config[i]], distance_skel_optim.loc['max', self._optim_config[i]] = 1000*np.mean(p2v_dist_list), 1000*np.max(p2v_dist_list)
 
         return distance_skel_optim
+    
+    def save_skel_mesh_from_optim(self, path_optim, output_betas):
+        skel_pcd = rudim_pointcloud(points = output_betas.skel_verts[0].to('cpu'))
+        o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skel_inf.ply'), skel_pcd.to_o3d())
+        
+        skin_pcd = rudim_pointcloud(points = output_betas.skin_verts[0].to('cpu'))
+        o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skin_inf.ply'), skin_pcd.to_o3d())
+        return
 
     def compute_metrics_joint_distance(self,)->None:
+        # Improve Joint distance metrics to make it on par with the other two metrics
         import warnings
         data_struct = []
         self._skel_layer = SKEL(
@@ -470,11 +481,14 @@ class skeletonInference(object):
                                                 poses_type='skel', 
                                                 skelmesh=True)
         
-        for model in ['new-skel','skel']:
-            if model not in os.listdir(os.path.join(self._output_folder, self._gender, self._sequence_id)):
-                skel_sequence = np.load(os.path.join(self._output_folder, self._gender, self._sequence_id,'skel','skel_seq.pkl'), allow_pickle = True)
-            else:
-                skel_sequence = np.load(os.path.join(self._output_folder, self._gender, self._sequence_id,model,'skel_seq.pkl'), allow_pickle = True)
+        for model in self._models_to_test.keys():
+            if model == 'osso':
+                continue
+            skel_sequence = np.load(os.path.join(self._output_folder, self._gender, self._sequence_id,model,'skel_seq.pkl'), allow_pickle = True)
+            # if model not in os.listdir(os.path.join(self._output_folder, self._gender, self._sequence_id)):
+            #     skel_sequence = np.load(os.path.join(self._output_folder, self._gender, self._sequence_id,'skel','skel_seq.pkl'), allow_pickle = True)
+            # else:
+            #     skel_sequence = np.load(os.path.join(self._output_folder, self._gender, self._sequence_id,model,'skel_seq.pkl'), allow_pickle = True)
             """ADD NEW SKEL WITH NEW REGRESSOR"""
 
             skel_opt=param_pack(

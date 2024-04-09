@@ -63,10 +63,10 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
                 continue
             if metric == 'skel_optim_distance' and os.path.exists(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv')) and not force_recompute:
                 continue
-            if metric == 'distance' and sequence_id_ not in test_set:
+            if (metric == 'distance' or metric == 'joint_distance') and sequence_id_ not in test_set:
                 continue
 
-            if metric == 'distance':
+            if metric == 'distance' or metric == 'joint_distance':
                 skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config, hit_path = hit_path, models_to_test = models_to_test)
             else:
                 skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config, hit_path = hit_path, models_to_test = [])
@@ -98,15 +98,18 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
                    
             distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
             for j,model in enumerate(models_to_test):
-                for i,bone in enumerate(colour_bones):            
-                        
-                    data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),distances.columns.str.contains(metric)].values[0][0],
+                if key == 'distance':
+                    for i,bone in enumerate(colour_bones):            
+                            
+                        data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),distances.columns.str.contains(metric)].values[0][0],
+                                                'model': model,
+                                                'bone': bone, })
+                elif key == 'joint_distance':
+                    if model == 'osso':
+                        continue
+                    data[gender].append({'distance':distances.loc[(distances['model']==model),metric].values[0],
                                             'model': model,
-                                            'bone': bone, })
-                        
-                    # except Exception as e:
-                    #     print(f" Bone {bone} from subject {sid} from {gender} skipped!")
-                        #print(traceback.format_exc())
+                                            'bone': 'joints', })
         df=pd.DataFrame(data[gender])
         df['model']=df['model'].str.upper()
         df['model']=df['model'].str.replace('SKEL_SKIN_LIN_REGRESSORs','ours')
@@ -187,7 +190,7 @@ def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',de
         # plt.show()
         plt.clf()
 
-def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
+def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  models_to_test = [], exclude= None, device='cpu'):
     data = {'male': [], 'female': []}
     for gender in ['female', 'male']:
         list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
@@ -208,7 +211,9 @@ def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key=''
             
             try:
                 distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
-                for j,model in enumerate(['skel','new-skel']):
+                for j,model in enumerate(models_to_test):
+                    if model == 'osso':
+                        continue
                     data[gender].append({'distance':distances.loc[(distances['model']==model),metric].values[0][0],
                                             'model': model,
                                             'bone': 'joints', })
@@ -347,13 +352,15 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
                         latex.write('\\bottomrule')
                     latex.write('\n')
         elif metric=='joint_distance':
-            models=['skel','new-skel']
+            
+            models = models_to_test.copy()
             for i,model in enumerate(models):
-                
+                if model == 'osso':
+                    continue
                 mean_female, mx_female, std_female, median_female = get_data_joint('female', 'joint_distance',model)
                 mean_male, mx_male, std_male, median_male = get_data_joint('male', 'joint_distance',model)
                 with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
-                    if model=='new-skel':
+                    if model=='skel_skin_lin_regressorbb':
                         s='ours &'
                     else:
                         s=f'{model.upper()} & '
@@ -397,7 +404,7 @@ if __name__ == "__main__":
             raise argparse.ArgumentTypeError('Boolean value expected.')
  
     parser = argparse.ArgumentParser()
-    # TODO : Implement testing of various metrics that could be added by having for loop in the functions with potential new metrics
+    # TODO : DOCUMENTATION on everything
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
     parser.add_argument('-F', '--force_recompute', action='store_true',required=False)
@@ -437,20 +444,20 @@ if __name__ == "__main__":
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-    compute_metrics = True
+    compute_metrics = False
     if compute_metrics:
         main(**vars(args), device=device, metrics_list = metrics_list.keys(),test_set=test_set, models_to_test = models_to_test)
     
     for key in metrics_list.keys():
-        if key == 'distance':
+        if key == 'distance' or key == 'joint_distance':
             for metric in metrics_list[key]:
                 
                 generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, test_set=test_set, models_to_test=models_to_test, device=device, metric=metric, key=key)
         elif key ==  'skel_optim_distance':
             for metric in metrics_list[key]:
                 generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder,  exclude=exclude, device=device, metric=metric, key=key)
-        elif key == 'joint_distance':
-            generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metrics_list[key], key=key)
+        # elif key == 'joint_distance':
+        #     generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, models_to_test=models_to_test, metric=metrics_list[key], key=key)
     
 
     generate_LATEX(metrics_list, args.output_folder, exclude, test_set, models_to_test, args.hit_path)
