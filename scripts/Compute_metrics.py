@@ -444,7 +444,7 @@ if __name__ == "__main__":
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-    compute_metrics = False
+    compute_metrics = True
     if compute_metrics:
         main(**vars(args), device=device, metrics_list = metrics_list.keys(),test_set=test_set, models_to_test = models_to_test)
     
@@ -452,7 +452,8 @@ if __name__ == "__main__":
         if key == 'distance' or key == 'joint_distance':
             for metric in metrics_list[key]:
                 
-                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, test_set=test_set, models_to_test=models_to_test, device=device, metric=metric, key=key)
+                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, test_set=test_set, 
+                                  models_to_test=models_to_test, device=device, metric=metric, key=key)
         elif key ==  'skel_optim_distance':
             for metric in metrics_list[key]:
                 generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder,  exclude=exclude, device=device, metric=metric, key=key)
