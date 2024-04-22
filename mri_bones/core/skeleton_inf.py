@@ -446,7 +446,7 @@ class skeletonInference(object):
                 self.gt_pcd[bone]=torch.FloatTensor([combined_pcd_gt.points.tolist()])
                 v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
                                                                     x=output_betas.skel_verts[:, self.SKEL_BONE_SEG[bone]['mask_v']],
-                                                                    y=self.gt_pcd[bone].to(self._device))
+                                                                    y=self.gt_pcd[bone].to(self._device), device = self._device)
                 p2v_dist_list.extend(p2v_dist.tolist()[0])
             distance_skel_optim.loc['mean', self._optim_config[i]], distance_skel_optim.loc['max', self._optim_config[i]] = 1000*np.mean(p2v_dist_list), 1000*np.max(p2v_dist_list)
 
@@ -454,10 +454,17 @@ class skeletonInference(object):
     
     def save_skel_mesh_from_optim(self, path_optim, output_betas):
         skel_pcd = rudim_pointcloud(points = output_betas.skel_verts[0].to('cpu'))
-        o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skel_inf.ply'), skel_pcd.to_o3d())
-        
+        o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skel_fit.ply'), skel_pcd.to_o3d())
+        try:
+            os.remove(path_optim.replace('skel_opt_0.npz','skel_inf.ply'))
+        except:
+            pass
         skin_pcd = rudim_pointcloud(points = output_betas.skin_verts[0].to('cpu'))
-        o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skin_inf.ply'), skin_pcd.to_o3d())
+        o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skin_fit.ply'), skin_pcd.to_o3d())
+        try:
+            os.remove(path_optim.replace('skel_opt_0.npz','skin_inf.ply'))
+        except:
+            pass
         return
 
     def compute_metrics_joint_distance(self,)->None:
