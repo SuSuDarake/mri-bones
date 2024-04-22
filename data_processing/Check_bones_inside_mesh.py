@@ -27,38 +27,40 @@ def get_pointcloud(path_patient, bone='BONES'):
 
 def get_mesh(path_patient, mesh_name = 'mri_smpl.ply'):
     path_mesh = os.path.join(path_patient, mesh_name)
-    mesh = trimesh.load(path_mesh)
-    return mesh
+    mesh = o3d.io.read_triangle_mesh(path_mesh)
+    mesh_geom = o3d.t.geometry.TriangleMesh.from_legacy(mesh)
+    return mesh, mesh_geom
 
 if __name__ == '__main__':
     path = '/home/lchallie/Documents/Datasets/mounted_mri_bones/processed/segmented/'
-    bones = ['Femur', 'Humerus', 'Radius-Ulna', 'Tibia-Fibula']
+    bones = ['Femur', 'Humerus', 'Radius-Ulna', 'Tibia-Fibula', 'Pelvis']
     with open(os.path.join(path,'outside_bone_patients.txt'), 'w') as file:
         pass
     for gender in ['male','female']:
         for patient in tqdm.tqdm(sorted(os.listdir(os.path.join(path,gender)))):
             
             path_patient = os.path.join(path,gender,patient)
+            if not os.path.isdir(path_patient):
+                continue
+            mesh, mesh_geom = get_mesh(path_patient, 'mri_smpl.ply')
+            scene = o3d.t.geometry.RaycastingScene()
+            _ = scene.add_triangles(mesh_geom)
             if os.path.isdir(path_patient):
                 for bone in bones:
                     
                     pointcloud = get_pointcloud(path_patient, bone)
-                    mesh = get_mesh(path_patient)
-                    query = trimesh.proximity.ProximityQuery(mesh)
+                    
                     bad_pts_idx = []
                     bad_distances = []
                     for i, point in enumerate(np.array(pointcloud.points)):
-                        dist, vertex_idx = query.vertex(point)
-                        closest_vertex = mesh.vertices[vertex_idx]
-                        vector_to_point = point - closest_vertex
-                        normalized_vector = vector_to_point / np.linalg.norm(vector_to_point)
-                        dot_product = np.dot(normalized_vector, mesh.vertex_normals[vertex_idx])
-                        
-                        if dot_product > 0:
+                        query_point = o3d.core.Tensor([list(point)], dtype=o3d.core.Dtype.Float32)
+                        signed_distance = scene.compute_signed_distance(query_point)
+                        if signed_distance > 0:
                             bad_pts_idx.append(i)
-                            bad_distances.append(dist)
+                            bad_distances.append(signed_distance.numpy()[0])
+                            
                     good_idx = [i for i in range(len(np.array(pointcloud.points))) if i not in bad_pts_idx]
-                    if len(bad_pts_idx)>0:
+                    if len(bad_pts_idx)>0 and np.max(bad_distances)>0.03:
                         with open(os.path.join(path,'outside_bone_patients.txt'), 'a') as file:
                             file.write(f'{gender}/{patient} {bone}\n')
                         # display_inlier_outlier(pointcloud, good_idx, path_mesh)

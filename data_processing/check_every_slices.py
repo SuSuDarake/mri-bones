@@ -11,7 +11,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from tqdm import tqdm
 
-path='/home/lchallie/LaCie/Datasets/mri_bones_dataset2/processed/segmented/'
+path='/home/lchallie/LaCie/Datasets/mri_bones_dataset/processed/segmented/'
 bones=['Femur','Tibia-Fibula','Pelvis','Humerus','Radius-Ulna']
 for gender in ['male','female']:
     print(gender)
