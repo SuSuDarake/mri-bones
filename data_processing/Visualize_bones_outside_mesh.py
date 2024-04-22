@@ -14,11 +14,11 @@ for item in bones_to_see:
     patient = item.split(' ')[0]
     gender = patient.split('/')[0]
     patient = patient.split('/')[1]
-    if patient in blacklist:
-        continue
+    # if patient in blacklist:
+    #     continue
     bone = item.split(' ')[1]
     path_patient = os.path.join(path, gender, patient)
     pointcloud_path = os.path.join(path_patient, 'pc', f'{bone}_CONTOUR_pc_corrected.ply')
-    mesh_path = os.path.join(path_patient, 'mri_smpl.ply')
+    mesh_path = os.path.join(path_patient, 'img_0_freev.ply')
 
     visualize(mesh_path, pointcloud_path, title = item)
