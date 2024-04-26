@@ -50,7 +50,7 @@ def rotate_save_img(mesh = None, pc = None, color_pc = None):
         return obj_o3d
 
     vis = o3d.visualization.Visualizer()
-    vis.create_window()
+    vis.create_window(visible = False)
     if mesh is not None and pc is not None:
         obj_o3d = pc.to_o3d()
         center = obj_o3d.get_center()
@@ -71,8 +71,7 @@ def rotate_save_img(mesh = None, pc = None, color_pc = None):
     
     vis.poll_events()
     vis.update_renderer()
-    sleep(1.5)
-    image = vis.capture_screen_float_buffer()
+    image = vis.capture_screen_float_buffer(do_render = True)
     image = Image.fromarray( (255 * np.asarray(image)).astype(np.uint8))
     vis.destroy_window()
     
