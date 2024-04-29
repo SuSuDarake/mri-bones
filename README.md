@@ -80,6 +80,10 @@ Generate a PDF file with all the meshes and pointclouds from groundtruth, SMPL/f
 python3.8 scripts/Generate_PDF_metrics.py -p path/to/dataset -o /path/to/output -F (-sid AF)
 ```
 
+Generate a table with the max distance to groundtruth for the skeleton of every optimisation fits to compare them directly.
+```bash
+python3.8 data-processing/Get_optimisation2gt_distances.py -p path/to/dataset -o /path/to/output -F
+```
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset
 - [ ] Create MPI dataset
