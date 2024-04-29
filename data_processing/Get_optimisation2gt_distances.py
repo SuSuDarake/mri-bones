@@ -63,8 +63,7 @@ for gender in ['male', 'female']:
                 # _,_,distance_skin,_ = compare_bone_pcd_to_pcd_rudim(vertices = skin.points, 
                 #                                                     points = skin_gt.points, device = device)
                 distance_skel.append(1000*d.max().tolist())
-            if patient == 'TULIP002_1334_KK':
-                print()
+            
             skel_distances.loc[patient, optim] = np.max(distance_skel)
                 # skin_distances.loc[patient, optim] = 1000*distance_skin.max().tolist()
 print()
