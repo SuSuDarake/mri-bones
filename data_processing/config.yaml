@@ -1,9 +1,9 @@
 # config file for arguments
 # ----------------------------------------------
-data_root: /home/lchallie/LaCie/Datasets/mri_bones_dataset2/
-log_file: /home/lchallie/LaCie/Datasets/mri_bones_dataset2/pujades/log.txt
+data_root: /home/lchallie/Documents/Datasets/mounted_mri_bones/
+log_file: /home/lchallie/Documents/Datasets/mounted_mri_bones/log.txt
 nnUNet_results: /home/lchallie/Documents/nnunet_data/nnUNet_results/
-palette_ply: /home/lchallie/Documents/leo/machann/machann_segmentation/palette_ply.json
+palette_ply: /home/lchallie/Documents/leo/mri-bones-git/data_processing/data/palette_ply.json
 special_case_list: []
 force_recompute: False
 case: machann
