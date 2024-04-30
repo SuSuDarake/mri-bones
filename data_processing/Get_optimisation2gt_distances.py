@@ -25,11 +25,13 @@ args = parser.parse_args()
 
 path_output = args.output_folder
 root_path = args.dataset_path
-skel_distances = pd.DataFrame(columns = ['results_optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization',
-                     'results_optim_JointsDisplacement_Poses_Betas', 
-                     'results_optim_JointsDisplacement_Poses_Betas_hierarchical',
-                         'results_optim_JointsDisplacement',
-                         'results_optim_two_stage'])
+# skel_distances = pd.DataFrame(columns = ['results_optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization',
+#                      'results_optim_JointsDisplacement_Poses_Betas', 
+#                      'results_optim_JointsDisplacement_Poses_Betas_hierarchical',
+#                          'results_optim_JointsDisplacement',
+#                          'results_optim_two_stage'])
+skel_distances = pd.DataFrame(columns = colour_bones)
+
 # skin_distances = pd.DataFrame(columns = ['results_optim_JointsDisplacement', 
 #                       'results_optim_JointsDisplacement_Poses_Betas', 
 #                       'results_optim_JointsDisplacement_Poses_Betas_hierarchical',
@@ -40,7 +42,7 @@ with open(os.path.join('data_processing','data','blacklist.txt'),'r') as file:
         exclude = file.read()
         exclude = exclude.split('\n')
 
-file = 'Optimisation_distances.csv'
+file = 'results_optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization.csv'
 
 if file in os.listdir(path_output) and args.force_recompute == False:
      print(f'{file} already exists in {path_output}, use -F to overwrite')
@@ -59,11 +61,11 @@ for gender in ['male', 'female']:
             pc_path[bone] = os.path.join(data_path, f"{bone}_CONTOUR_pc_corrected.ply")
         
         # skin_gt = open_pcd_from_path(os.path.join(data_path,'BODY_CONTOUR_pc_corrected.ply'))
-        for optim in ['results_optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization',
-                     'results_optim_JointsDisplacement_Poses_Betas', 
-                     'results_optim_JointsDisplacement_Poses_Betas_hierarchical',
-                         'results_optim_JointsDisplacement',
-                         'results_optim_two_stage']:
+        for optim in ['results_optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization',]:
+                    #  'results_optim_JointsDisplacement_Poses_Betas', 
+                    #  'results_optim_JointsDisplacement_Poses_Betas_hierarchical',
+                    #      'results_optim_JointsDisplacement',
+                    #      'results_optim_two_stage']:
             skel_path = os.path.join(path_patient, optim, 'skel_fit.ply')
             skin_path = os.path.join(path_patient, optim, 'skin_fit.ply')
             skel = open_pcd_from_path(skel_path)
@@ -75,11 +77,10 @@ for gender in ['male', 'female']:
                 
                 _,_,d,_ = compare_bone_pcd_to_pcd_rudim(vertices = skel.points[ SKEL_BONE_SEG[bone]['mask_v'].to('cpu')], 
                                                                     points = combined_pcd_gt.points, device = device)
-                # _,_,distance_skin,_ = compare_bone_pcd_to_pcd_rudim(vertices = skin.points, 
-                #                                                     points = skin_gt.points, device = device)
-                distance_skel.append(1000*d.max().tolist())
+                
+                skel_distances.loc[patient, bone] = 1000*d.max().tolist()
+            #     distance_skel.append(1000*d.max().tolist())
             
-            skel_distances.loc[patient, optim] = np.max(distance_skel)
-                # skin_distances.loc[patient, optim] = 1000*distance_skin.max().tolist()
+            # skel_distances.loc[patient, optim] = np.max(distance_skel)
 
-skel_distances.to_csv(os.path.join(path_output,'Optimisation_distances.csv'))
+skel_distances.to_csv(os.path.join(path_output,file))
