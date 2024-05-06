@@ -1,8 +1,13 @@
 import os
 import pandas as pd
 import numpy as np
+import sys
+sys.path.append('./')
 from Check_bones_inside_mesh import get_pointcloud, get_mesh
+from mri_bones.utils.process_geom import rudim_pointcloud, rudim_mesh, compare_bone_pcd_to_pcd_rudim
+import open3d as o3d
 import matplotlib.pyplot as plt
+import torch
 
 def filter_vertical_offset_mesh_pc(sample, threshold=0.02):
     # get point-cloud from sample
@@ -17,35 +22,63 @@ def filter_vertical_offset_mesh_pc(sample, threshold=0.02):
     else:
         return False, v_offset
 
+def teeth_to_lip_distance(sample, device):
+    _,_,d,_ = compare_bone_pcd_to_pcd_rudim(vertices = sample['smpl_dict']['lips_verts'].vertices.to(torch.float32),
+                                  points = sample['teeth_cont_pc'].points,
+                                  device = device,
+                                  dtype = torch.float32)
+    
+    d_mean = 1000*np.mean(d[0].tolist())
+    # If d_mean>50 mm, then the teeth are not well aligned in the head, compared to the lips
+    return d_mean
+
 if __name__=='__main__':
+    device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+    
     path = '/home/lchallie/Documents/Datasets/mounted_mri_bones/processed/segmented/'
     path_output = '/home/lchallie/Documents/Datasets/output_machann/'
-    df = pd.DataFrame(columns = ['Gender','Shift'])
+    with open(os.path.join('data_processing','lips_segmentation_multi','inseam_lips.txt'),'r') as file:
+        lips_verts = file.read()
+        lips_verts = lips_verts.replace('[','').replace(']','')
+        lips_verts = lips_verts.split(',')
+        for i in range(len(lips_verts)):
+            lips_verts[i] = int(lips_verts[i])
+
+    df = pd.DataFrame(columns = ['Gender','Shift','Teeth'])
     with open(os.path.join('data_processing','data','blacklist.txt'),'r') as file:
         exclude = file.read()
         exclude = exclude.split('\n')
+    with open(os.path.join(path,'empty_teeth.txt'),'r') as file:
+        empty_teeth = file.read()
+        empty_teeth = empty_teeth.split('\n')
     with open(os.path.join('joint_reg','data','v2','splits_hit','male', 'test.txt'),'r') as file:
         test_set = file.read()
         test_set = test_set.split('\n')
     with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'test.txt'),'r') as file:
         test_set.extend(file.read().split('\n'))
+    
     for gender in ['male','female']:
         for patient in os.listdir(os.path.join(path,gender)):
-            if patient not in test_set:
+            if patient in exclude or patient in empty_teeth:
                 continue
             path_patient = os.path.join(path, gender, patient)
             if not os.path.isdir(path_patient):
                 continue
             pc = get_pointcloud(path_patient, 'BODY')
+            pc_teeth = get_pointcloud(path_patient, 'Teeth')
 
             mesh, _ = get_mesh(path_patient, )
             sample = {}
             sample['body_cont_pc'] = pc.points
+            sample['teeth_cont_pc'] = rudim_pointcloud(points = torch.Tensor(pc_teeth.points))
             sample['smpl_dict'] = {}
             sample['smpl_dict']['verts_free'] = mesh.vertices
+            sample['smpl_dict']['lips_verts'] = rudim_mesh(vertices = torch.Tensor(np.asarray(mesh.vertices)[lips_verts]))
             _,d =filter_vertical_offset_mesh_pc(sample)
+            d_teeth = teeth_to_lip_distance(sample, device)
             df.loc[patient, 'Shift'] = d
             df.loc[patient, 'Gender'] = gender
+            df.loc[patient, 'Teeth'] = d_teeth
 
     df.to_csv(os.path.join(path_output, 'Shifted_SMPL_list.csv'))
     if False:
