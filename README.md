@@ -13,8 +13,9 @@ This code was tested on Ubuntu 22.4 using a python 3.8 pip environment, running 
 git clone https://gitlab.inria.fr/varora/mri-bones.git
 pip install -r requirements. txt
 ```
-You should set up the SMPL(H) models in the data folder.Refer to [the data instrcutions](./deps/Readme.md).
+You should set up the SMPL(H) models in the data folder.Refer to [the data instructions](./deps/Readme.md).
 
+You will also need to follow the installation process specified in the [data-processing Readme](./data_processing/README.md) to install nn-unet.
 --> This should be it!
 
 ##### Troubleshooting
