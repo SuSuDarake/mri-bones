@@ -8,6 +8,7 @@ from mri_bones.utils.process_geom import rudim_pointcloud, rudim_mesh, compare_b
 import open3d as o3d
 import matplotlib.pyplot as plt
 import torch
+import tqdm
 
 def filter_vertical_offset_mesh_pc(sample, threshold=0.02):
     # get point-cloud from sample
@@ -18,9 +19,9 @@ def filter_vertical_offset_mesh_pc(sample, threshold=0.02):
     v_mesh = np.sort(mesh_verts_free[:,2])
     v_offset = np.abs(v_pc[-1] - v_mesh[-1])
     if v_offset > threshold:
-        return True, v_offset
+        return True, 1000*v_offset
     else:
-        return False, v_offset
+        return False, 1000*v_offset
 
 def teeth_to_lip_distance(sample, device):
     _,_,d,_ = compare_bone_pcd_to_pcd_rudim(vertices = sample['smpl_dict']['lips_verts'].vertices.to(torch.float32),
@@ -30,6 +31,16 @@ def teeth_to_lip_distance(sample, device):
     
     d_mean = 1000*np.mean(d[0].tolist())
     # If d_mean>50 mm, then the teeth are not well aligned in the head, compared to the lips
+    return d_mean
+
+def skin_to_mesh_distance(sample, device):
+    mesh = rudim_mesh(vertices = torch.Tensor(sample['smpl_dict']['verts_free']))
+    pcd = rudim_pointcloud(points = torch.Tensor(sample['body_cont_pc']))
+    _,_,_,d = compare_bone_pcd_to_pcd_rudim(vertices = mesh.vertices.to(torch.float32),
+                                  points = pcd.points,
+                                  device = device,
+                                  dtype = torch.float32)
+    d_mean = 1000*np.mean(d[0].tolist())
     return d_mean
 
 if __name__=='__main__':
@@ -44,7 +55,7 @@ if __name__=='__main__':
         for i in range(len(lips_verts)):
             lips_verts[i] = int(lips_verts[i])
 
-    df = pd.DataFrame(columns = ['Gender','Shift','Teeth'])
+    df = pd.DataFrame(columns = ['Gender','Shift','Teeth','Skin'])
     with open(os.path.join('data_processing','data','blacklist.txt'),'r') as file:
         exclude = file.read()
         exclude = exclude.split('\n')
@@ -58,27 +69,35 @@ if __name__=='__main__':
         test_set.extend(file.read().split('\n'))
     
     for gender in ['male','female']:
-        for patient in os.listdir(os.path.join(path,gender)):
-            if patient in exclude or patient in empty_teeth:
+        for patient in tqdm.tqdm(os.listdir(os.path.join(path,gender))):
+            if patient in exclude :
                 continue
             path_patient = os.path.join(path, gender, patient)
             if not os.path.isdir(path_patient):
                 continue
             pc = get_pointcloud(path_patient, 'BODY')
-            pc_teeth = get_pointcloud(path_patient, 'Teeth')
+            
 
             mesh, _ = get_mesh(path_patient, )
             sample = {}
             sample['body_cont_pc'] = pc.points
-            sample['teeth_cont_pc'] = rudim_pointcloud(points = torch.Tensor(pc_teeth.points))
+            
             sample['smpl_dict'] = {}
             sample['smpl_dict']['verts_free'] = mesh.vertices
             sample['smpl_dict']['lips_verts'] = rudim_mesh(vertices = torch.Tensor(np.asarray(mesh.vertices)[lips_verts]))
             _,d =filter_vertical_offset_mesh_pc(sample)
-            d_teeth = teeth_to_lip_distance(sample, device)
-            df.loc[patient, 'Shift'] = d
+            
+            d_skin = skin_to_mesh_distance(sample, device)
+            df.loc[patient, 'Shift'] = d #Shift in mm between the lowest point of the skin pointcloud and the lowest point of the registered mesh
             df.loc[patient, 'Gender'] = gender
-            df.loc[patient, 'Teeth'] = d_teeth
+            
+            df.loc[patient, 'Skin'] = d_skin #Mean chamfer distance in mm between the skin registered mesh and the skin pointcloud
+
+            if patient not in empty_teeth:
+                pc_teeth = get_pointcloud(path_patient, 'Teeth')
+                sample['teeth_cont_pc'] = rudim_pointcloud(points = torch.Tensor(pc_teeth.points))
+                d_teeth = teeth_to_lip_distance(sample, device)
+                df.loc[patient, 'Teeth'] = d_teeth # Mean chamfer distance in mm between the Teeth pointcloud and the lips of the skin registered mesh
 
     df.to_csv(os.path.join(path_output, 'Shifted_SMPL_list.csv'))
     if False:
