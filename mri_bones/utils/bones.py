@@ -253,8 +253,8 @@ def precompute_skel_bone_masks(device, gender):
     return skel_bone_masks
 
 print()
+print("//==============================")
 print("Precomputing the SKEL bone masks")
-print()
 device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
 PRECOMPUTED_SKEL_BONE_MASKS = {
     "male": precompute_skel_bone_masks(device, "male"),
