@@ -387,8 +387,6 @@ class skeletonInference(object):
                     new_vertices = torch.cat([self._models_to_test[model]['mesh'].vertices, combined_mesh.vertices])
                     self._models_to_test[model]['mesh'] = rudim_mesh(vertices = new_vertices, faces = new_faces)
                 s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='p2p', device=self._device)
-                if self._sequence_id == 'JKneu_':
-                    print()
                 
                 self._models_to_test[model]['bone_distances'][bone].extend(1000*torch.sqrt(s2m_distance))
                 
@@ -446,7 +444,7 @@ class skeletonInference(object):
                 self.gt_pcd[bone]=torch.FloatTensor([combined_pcd_gt.points.tolist()])
                 v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
                                                                     x=output_betas.skel_verts[:, self.SKEL_BONE_SEG[bone]['mask_v']],
-                                                                    y=self.gt_pcd[bone].to(self._device), device = self._device)
+                                                                    y=self.gt_pcd[bone].to(self._device))
                 p2v_dist_list.extend(p2v_dist.tolist()[0])
             distance_skel_optim.loc['mean', self._optim_config[i]], distance_skel_optim.loc['max', self._optim_config[i]] = 1000*np.mean(p2v_dist_list), 1000*np.max(p2v_dist_list)
 
