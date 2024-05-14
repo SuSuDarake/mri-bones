@@ -1,0 +1,21 @@
+{
+    "channel_names": {
+        "0": "MRI"
+    },
+    "labels": {
+        "background": 0,
+        "AT": 1,
+        "VAT": 2,
+        "LT": 3,
+        "Lungs": 4,
+        "Teeth": 5,
+        "Femur": 6,
+        "TibiaFibula": 7,
+        "Pelvis": 8
+    },
+    "numTraining": 7230,
+    "file_ending": ".png",
+    "name": "machann",
+    "description": "A dataset of MRI images with segmented bones, lungs, tissues and teeth for machann paired testing.",
+    "overwrite_image_reader_writer": "Hit2DIO"
+}

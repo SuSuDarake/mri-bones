@@ -236,10 +236,14 @@ def make_prediction(path_patient,palette,F,all_folders,bones_folders):
 if __name__=='__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('-F', '--force_recompute', action='store_true')
-    parser.add_argument('--sid', type=str, default='-1')
+    parser.add_argument('-sid', type=str, default='-1')
     args = parser.parse_args()
 
-    config_file = './config.yaml'
+    if 'data_processing' in os.listdir(os.getcwd()):
+        config_file = os.path.join(os.getcwd(), 'data_processing', 'config.yaml')
+    else:
+
+        config_file = './config.yaml'
     config = parse_config(config_file)
 
     if config['case'] == 'mri_bones':
@@ -251,13 +255,13 @@ if __name__=='__main__':
         data_path = os.path.join(root_path, 'processed', 'segmented')
     else:
         data_path = root_path
-    model_path = os.path.join(config['nnUNet_results'], config['model_path'])
+    model_path = config['nnUNet_results']
 
     predictor = nnUNetPredictor(
             tile_step_size=0.5,
             use_gaussian=True,
             use_mirroring=True,
-            perform_everything_on_gpu=True,
+            perform_everything_on_device=True,
             device=torch.device('cuda', 0),
             verbose=False,
             verbose_preprocessing=False,
