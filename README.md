@@ -81,6 +81,13 @@ Learn a joint regressor from the data:
 python joint_reg/lin_regressor.py -i path/to/data/folder 
 ```
 
+Lanch inference on test set:
+```bash
+python3.8 scripts/launch_osso_skel_smpl.py -p path_to_data -sid all -g female/male --new_regressor path_to_regressor_pkl -o out_path --splits_path path_to_splits_folder
+```
+
+
+
 Compute metrics for predicted skeletons and/or for optimisation configs. The code will work if you specify every proposed option at the same time.
 Metrics for predicted skeletons, where m are the metrics of interest with distance from prediction to groundtruth, and joint_distances from predicted to groundtruth :
 ```bash
