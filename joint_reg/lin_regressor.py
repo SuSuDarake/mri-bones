@@ -355,107 +355,108 @@ def test_pose_dirs(star_model, star_model_noposedirs):
     
 
 def run_compute_joint_regressor(input_folder, name, force_recompute=False, display=False, use_all=True):
-
-    # load dxa meshes in lists
-    name_base = name
-    if name == 'skel':
-        name = '2s' # Best method for now
-        input_folder = input_folder.replace('skel', '2s')
-    train_skin, train_joints = load_joints_dataset(input_folder, name, "train")
-    test_skin, test_joints = load_joints_dataset(input_folder, name, "test")
-    
-    assert len(train_skin) > 0, "List of train skin is empty"
-    assert len(test_joints) > 0, "List of test skin is empty"
-    
-    nb_train_samples = len(train_skin)
-
-    output_folder = os.path.join(input_folder, '..', 'regressors')
-    os.makedirs(output_folder, exist_ok=True)
-    regressor_path = os.path.join(output_folder, f'{name}_lin_regressor.pkl')
-    # regressor_path = dd.get_ldm_regressor_path(dxa_set, landmarks_set, nb_train_samples_str, align_method)
-    if os.path.exists(regressor_path) and not force_recompute:
-        print("Regressor already computed, will be evaluated.")
-        J_regressor = load_pkl(regressor_path)
-
-    else:
-        # import ipdb; ipdb.set_trace()
-        name = name_base
+    # Two different regressors for each gender
+    for gender in ["female", "male"]:
+        # load dxa meshes in lists
+        name_base = name
         if name == 'skel':
-            import ipdb; ipdb.set_trace()
-            J_regressor = skel_model.J_regressor_OSIM
+            name = '2s' # Best method for now
+            input_folder = input_folder.replace('skel', '2s')
+        train_skin, train_joints = load_joints_dataset(input_folder, name, "train", gender=gender)
+        test_skin, test_joints = load_joints_dataset(input_folder, name, "test", gender=gender)
+        
+        assert len(train_skin) > 0, "List of train skin is empty"
+        assert len(test_joints) > 0, "List of test skin is empty"
+        
+        nb_train_samples = len(train_skin)
+
+        output_folder = os.path.join(input_folder, '..', 'regressors')
+        os.makedirs(output_folder, exist_ok=True)
+        regressor_path = os.path.join(output_folder, f'{name}_{gender}_lin_regressor.pkl')
+        # regressor_path = dd.get_ldm_regressor_path(dxa_set, landmarks_set, nb_train_samples_str, align_method)
+        if os.path.exists(regressor_path) and not force_recompute:
+            print("Regressor already computed, will be evaluated.")
+            J_regressor = load_pkl(regressor_path)
+
         else:
-            J_regressor = compute_joint_regressor(train_skin,
-                                            train_joints)
+            # import ipdb; ipdb.set_trace()
+            name = name_base
+            if name == 'skel':
+                import ipdb; ipdb.set_trace()
+                J_regressor = skel_model.J_regressor_OSIM
+            else:
+                J_regressor = compute_joint_regressor(train_skin,
+                                                train_joints)
 
-        save_pkl(J_regressor, regressor_path)
+            save_pkl(J_regressor, regressor_path)
 
-    if use_all:
-        title = f'Prediction of the joints, Trained on {nb_train_samples}, Train set'
-        outpath =  os.path.join(input_folder, '..', 'results')
-        os.makedirs(outpath, exist_ok=True)
-        eval_regressor(name, outpath, test_skin, test_joints, J_regressor, title, display)
-    else:
-        title = f'Prediction of {landmarks_set}, Trained on {nb_train_samples}, Train set'
-        eval_regressor(skin_verts_list[:nb_train_samples], skel_ldm_list[:nb_train_samples], star_model, J_regressor, landmarks_set, title, display)
+        if use_all:
+            title = f'Prediction of the joints, Trained on {nb_train_samples}, Train set'
+            outpath =  os.path.join(input_folder, '..', 'results')
+            os.makedirs(outpath, exist_ok=True)
+            eval_regressor(name, outpath, test_skin, test_joints, J_regressor, title, display)
+        else:
+            title = f'Prediction of {landmarks_set}, Trained on {nb_train_samples}, Train set'
+            eval_regressor(skin_verts_list[:nb_train_samples], skel_ldm_list[:nb_train_samples], star_model, J_regressor, landmarks_set, title, display)
 
-        print("\nTesting on left out data:")
-        title = f'Prediction of {landmarks_set}, Trained on {nb_train_samples}, Test set'
-        eval_regressor(skin_verts_list[nb_train_samples:], skel_ldm_list[nb_train_samples:], star_model, J_regressor, landmarks_set, title, display)
+            print("\nTesting on left out data:")
+            title = f'Prediction of {landmarks_set}, Trained on {nb_train_samples}, Test set'
+            eval_regressor(skin_verts_list[nb_train_samples:], skel_ldm_list[nb_train_samples:], star_model, J_regressor, landmarks_set, title, display)
 
-    if display:
-   
-        mvs = MeshViewers(shape=(1, 3))
-        
-        # default model
-        
-        # star_model = STAR("male")
-        skel_model = SKEL("male")
-        
-        def pred_comparison_meshes(beta1):
-            betas = torch.zeros(1,10)
-            poses = torch.zeros(1,46)
-            trans = torch.zeros(1,3)
-            
-            betas[0,1] = beta1
-             
-            skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
-            verts = skel_output.skin_verts.detach().numpy()
-            skel_J = skel_output.joints_tpose.detach().numpy()[0]
-            
-            spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
-            spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
-            
-            return [Mesh(v=verts, f=[])] + spheres + spheres_skel
+        if display:
     
+            mvs = MeshViewers(shape=(1, 3))
+            
+            # default model
+            
+            # star_model = STAR("male")
+            skel_model = SKEL("male")
+            
+            def pred_comparison_meshes(beta1):
+                betas = torch.zeros(1,10)
+                poses = torch.zeros(1,46)
+                trans = torch.zeros(1,3)
+                
+                betas[0,1] = beta1
+                
+                skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
+                verts = skel_output.skin_verts.detach().numpy()
+                skel_J = skel_output.joints_tpose.detach().numpy()[0]
+                
+                spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
+                spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
+                
+                return [Mesh(v=verts, f=[])] + spheres + spheres_skel
         
-        mvs[0][0].dynamic_meshes = pred_comparison_meshes(beta1=0)
-        mvs[0][1].dynamic_meshes = pred_comparison_meshes(beta1=2)
-        mvs[0][2].dynamic_meshes = pred_comparison_meshes(beta1=-2)
-       
-        # # change in betas
-        # betas[0,1]=4
-        # skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
-        # verts = skel_output.skin_verts.detach().numpy()
-        # skel_J = skel_output.joints_tpose.detach().numpy()[0]
+            
+            mvs[0][0].dynamic_meshes = pred_comparison_meshes(beta1=0)
+            mvs[0][1].dynamic_meshes = pred_comparison_meshes(beta1=2)
+            mvs[0][2].dynamic_meshes = pred_comparison_meshes(beta1=-2)
         
-        # spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
-        # spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
-        
-        # mvs[0][1].static_meshes = [Mesh(v=verts, f=[])]
-        # mvs[0][1].dynamic_meshes = spheres + spheres_skel
+            # # change in betas
+            # betas[0,1]=4
+            # skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
+            # verts = skel_output.skin_verts.detach().numpy()
+            # skel_J = skel_output.joints_tpose.detach().numpy()[0]
+            
+            # spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
+            # spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
+            
+            # mvs[0][1].static_meshes = [Mesh(v=verts, f=[])]
+            # mvs[0][1].dynamic_meshes = spheres + spheres_skel
 
 
-        # # change in betas
-        # betas[0,1]=-4
-        # skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
-        # verts = skel_output.skin_verts.detach().numpy()
-        # skel_J = skel_output.joints_tpose.detach().numpy()[0]
-        
-        # spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
-        # spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
-        
-        # mvs[0][2].static_meshes = [Mesh(v=verts, f=[])]
-        # mvs[0][2].dynamic_meshes = spheres + spheres_skel
+            # # change in betas
+            # betas[0,1]=-4
+            # skel_output = skel_model.forward(betas=betas, poses=poses, trans=trans)
+            # verts = skel_output.skin_verts.detach().numpy()
+            # skel_J = skel_output.joints_tpose.detach().numpy()[0]
+            
+            # spheres = spheres_from_joints(J_regressor.dot(verts), colors=[[0,1,0]]*24)
+            # spheres_skel = spheres_from_joints(skel_J, colors=[[1,0,0]]*24)
+            
+            # mvs[0][2].static_meshes = [Mesh(v=verts, f=[])]
+            # mvs[0][2].dynamic_meshes = spheres + spheres_skel
 
 
 
@@ -469,7 +470,7 @@ if __name__ == '__main__':
 
     import argparse
     parser = argparse.ArgumentParser()
-    # parser.add_argument("-i", "--input_folder", type=str, help='Folder containing the joints data', default='/home/mkeller2/data2/Code/mri-bones/joint_reg/data/v2/archive')
+    parser.add_argument("-i", "--input_folder", type=str, help='Folder containing the joints data', default='/home/mkeller2/data2/Code/mri-bones/joint_reg/data/v2/archive')
     parser.add_argument("-n", "--data_name", type=str, help='Folder containing the joints data',
                         default='dj', choices=['skel', 'dj', 'dj_q_beta', 'dj_q_beta_h', '2s', 'skin'])
     
@@ -480,10 +481,10 @@ if __name__ == '__main__':
 
     args = parser.parse_args()
     
-    input_folder = os.path.join('/home/mkeller2/data2/Code/mri-bones/joint_reg/data/v2/data_' + args.data_name)
+    #input_folder = os.path.join('/home/mkeller2/data2/Code/mri-bones/joint_reg/data/v2/data_' + args.data_name)
 
 
-    run_compute_joint_regressor(input_folder, \
+    run_compute_joint_regressor(args.input_folder,
                                 name = args.data_name,
                                 force_recompute=args.force_recompute, 
                                 display=args.display, 
