@@ -80,16 +80,17 @@ def main(purpose, dataset_path, output_folder, optim_config, description, thread
         list_of_all_ids = [item.sequence_id for item in full_list]
         
     for gender in ['female', 'male']:
-        if(purpose in ['all', 'package_data']):   
+        # The last skeInf object is used only through static methods
+        print("#########")
+        print(f"Processing {gender} registrations from config {optim_config}")
+        print("#########")
+        
+        # Batch optimization
+        per_sub_dict = {}
+        from tqdm import tqdm
+        
+        if(purpose in ['all', 'package_data']):  
             #-------------------------------------------------------------------------------------------
-            # The last skeInf object is used only through static methods
-            print("#########")
-            print(f"Processing {gender} registrations from config {optim_config}")
-            print("#########")
-            
-            # Batch optimization
-            per_sub_dict = {}
-            from tqdm import tqdm
             for batch in tqdm(process_batch[gender]):
                 #print()
                 #print(f"Running batch {batch}")
@@ -162,18 +163,51 @@ def main(purpose, dataset_path, output_folder, optim_config, description, thread
 
             
             os.makedirs(splits_folder, exist_ok=True)
-            os.makedirs(f"{splits_folder}{optim_config}", exist_ok=True)
-            os.makedirs(f"{splits_folder}{optim_config}/{gender}", exist_ok=True)
-            np.savetxt(f"{splits_folder}{optim_config}/{gender}/train.txt", train, newline="\n", fmt="%s")
-            np.savetxt(f"{splits_folder}{optim_config}/{gender}/validate.txt", validate, newline="\n", fmt="%s")
-            np.savetxt(f"{splits_folder}{optim_config}/{gender}/test.txt", test, newline="\n", fmt="%s")
+            os.makedirs(f"{splits_folder}/{optim_config}", exist_ok=True)
+            os.makedirs(f"{splits_folder}/{optim_config}/{gender}", exist_ok=True)
+            np.savetxt(f"{splits_folder}/{optim_config}/{gender}/train.txt", train, newline="\n", fmt="%s")
+            np.savetxt(f"{splits_folder}/{optim_config}/{gender}/validate.txt", validate, newline="\n", fmt="%s")
+            np.savetxt(f"{splits_folder}/{optim_config}/{gender}/test.txt", test, newline="\n", fmt="%s")
+            
+    if(purpose in ['refine_hit_splits']):
+        print("EXPERIMENTAL - Refining HIT sets")
+        #-------------------------------------------------------------------------------------------
+        path_to_hit_splits = "./packaged_data/splits_hit"
+        # Generate splits
+        # Open black list
+        black_list = open("data/blacklist.txt", "r").read().split("\n")
+        # Parse out the comments
+        black_list = [elem for elem in black_list if "#" not in elem and len(elem)!= 0]
+        
+        def read_splits(path_to_hit_splits):
+            splits = {}
+            for gender in ['male', 'female']:
+                splits[gender] = {}
+                for set in ['train', 'test', 'validation']:
+                    splits[gender][set] = open(os.path.join(path_to_hit_splits, gender, f"{set}.txt"), "r").read().split("\n")
+                    print(f"len({gender}_{set}): {len(splits[gender][set])}")
+                    splits[gender][set] = [elem for elem in splits[gender][set] if elem not in black_list]
+                    print(f"len({gender}_{set}) after blacklist refinement: {len(splits[gender][set])}")
+
+            return splits
+        
+        splits = read_splits(path_to_hit_splits=path_to_hit_splits)
+        print(f"len(black_list): {len(black_list)}")
+
+        
+        os.makedirs(splits_folder, exist_ok=True)
+        os.makedirs(f"{splits_folder}/{optim_config}", exist_ok=True)
+        os.makedirs(f"{splits_folder}/{optim_config}/{gender}", exist_ok=True)
+        np.savetxt(f"{splits_folder}/{optim_config}/{gender}/train.txt", splits[gender]["train"], newline="\n", fmt="%s")
+        np.savetxt(f"{splits_folder}/{optim_config}/{gender}/validation.txt", splits[gender]["validation"], newline="\n", fmt="%s")
+        np.savetxt(f"{splits_folder}/{optim_config}/{gender}/test.txt", splits[gender]["test"], newline="\n", fmt="%s")
 
     # Compress archive
     import shutil
     if(purpose in ['all', 'package_data']):
         shutil.make_archive(os.path.join(output_folder,"packaged_data", f'archive_{optim_config}'), 'tar', package_path)
     if(purpose in ['all', 'generate_splits']):
-        shutil.make_archive(os.path.join('./splits/', f'{optim_config}_archive'), 'tar', f"./splits/{optim_config}")    
+        shutil.make_archive(os.path.join('./splits/', f'{optim_config}_archive'), 'tar', f"./{splits_folder}/{optim_config}")    
             
     # CLose log
     log.close()
@@ -190,7 +224,7 @@ if __name__ == "__main__":
         
     parser = argparse.ArgumentParser()
     parser.add_argument('--purpose', default='all', const='all', nargs='?',
-                        choices=['package_data', 'generate_splits', 'all'],
+                        choices=['package_data', 'generate_splits', 'all', 'refine_hit_splits'],
                         help='list of possible script usages, storage, or both (default: %(default)s)')
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
