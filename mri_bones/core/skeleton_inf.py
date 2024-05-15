@@ -204,7 +204,7 @@ class skeletonInference(object):
             ret_skel = skel.run_skel_proc(smpl_data_path=smpl_data_path, output_folder=self._skel_out_path, description=self._description, threads=self._threads, debug=self._debug, gender=self._gender, new_regressor_path=self._new_regressor_path)
 
         with open(self._log_path, "a") as log:
-                log.write(f"sid: {self._sequence_id}, skel: {ret_skel}, output_path: {os.path.join(self._output_folder, self._gender, self._sequence_id)}: TIME: {datetime.now().strftime('SkeletonReg_%H_%M_%d_%m_%Y.log')} \n")
+            log.write(f"sid: {self._sequence_id}, skel: {ret_skel}, output_path: {os.path.join(self._output_folder, self._gender, self._sequence_id)}: TIME: {datetime.now().strftime('SkeletonReg_%H_%M_%d_%m_%Y.log')} \n")
 
         return ret_skel
     

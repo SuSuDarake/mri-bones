@@ -26,17 +26,33 @@ from mri_bones.core.skeleton_inf import skeletonInference
 from mri_bones.utils.misc import chunks, _job
 
 
-def main(dataset_path, sequence_id, output_folder, description, threads, debug, gender, just_fit_skel, batch_size, start_from, device='cpu'):
+def main(dataset_path, sequence_id, output_folder, new_regressor, description, threads, debug, gender, just_fit_skel, batch_size, splits_path, start_from, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
     # Split you data into chunks
     full_list = []
     process_batch = []
-    if(args.sequence_id == "all"):
+    if(args.sequence_id == "all" and new_regressor is None):
         # Parse entire datase
         for gender in ['female', 'male']:
             list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
+            full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
+        process_batch = list(chunks(full_list, batch_size)) 
+    if(args.sequence_id == "all" and new_regressor is not None):
+        # Parse entire dataseusing test set
+        assert splits_path is not None and os.path.exists(splits_path)
+        print()
+        print("Running inference on test set")
+        print()
+        
+        # regressors are gendered
+        for gender in [gender]:
+            train_set = open(f"{splits_path}//{gender}/test.txt", "r").read().split("\n")
+            list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
+            # Filter list of sids with train set
+            list_of_sids = [elem for elem in list_of_sids if elem in train_set]
+            
             full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     else:
@@ -60,13 +76,19 @@ def main(dataset_path, sequence_id, output_folder, description, threads, debug, 
         print(f"Processing {sequence_id_} from gender: {gender_} out of path {args.dataset_path}")
         print()
         # Set Up skeleton inference
-        skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device=device,)
+        if new_regressor is not None:
+            skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device=device, new_regressor_path=new_regressor)
+        else:
+            skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device=device,)
         # Open log and close it at the end of the loop with session
         if(not debug):
             with open(skel_inf._log_path, "a") as log:
                 log.write(datetime.now().strftime('SkeletonReg_%H_%M_%d_%m_%Y.log'))
-                
-        ret = skel_inf.run_skeleton_inference()
+         
+        if new_regressor is not None:       
+            ret = skel_inf.run_new_skeleton_inference()
+        else:        
+            ret = skel_inf.run_skeleton_inference()
         if(not ret):
             continue
 
@@ -95,6 +117,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
+    parser.add_argument("--new_regressor", "-nr", type=str, required=False)
     parser.add_argument("--description", "-d", type=str, default="", required=False,
                         help="Optional description to add to the output file.")
     parser.add_argument('-g', '--gender', help='Gender of the subject to infer', required=True, choices=['female', 'male','None'], )
@@ -102,7 +125,8 @@ if __name__ == "__main__":
     parser.add_argument("--batch_size", "-bs", type=int, default=2, required=False)
     parser.add_argument("--debug", action="store_true", required=False)
     parser.add_argument("--just_fit_skel", action="store_true", required=False, help="Stop at skeletohn fitting step")
-    parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="STart from this sequence_id to avoid needless recomputing of metrics and such")
+    parser.add_argument("--splits_path", type=str, required=False, help="Splits file if running inference")
+    parser.add_argument("--start_from", "-sm", type=str, default=None, required=False, help="Start from this sequence_id to avoid needless recomputing of metrics and such")
     
     args = parser.parse_args()
     

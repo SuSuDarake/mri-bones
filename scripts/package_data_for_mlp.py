@@ -188,6 +188,7 @@ def main(purpose, dataset_path, output_folder, optim_config, description, thread
                     print(f"len({gender}_{set}): {len(splits[gender][set])}")
                     splits[gender][set] = [elem for elem in splits[gender][set] if elem not in black_list]
                     print(f"len({gender}_{set}) after blacklist refinement: {len(splits[gender][set])}")
+                    print("================")
 
             return splits
         
@@ -197,10 +198,11 @@ def main(purpose, dataset_path, output_folder, optim_config, description, thread
         
         os.makedirs(splits_folder, exist_ok=True)
         os.makedirs(f"{splits_folder}/{optim_config}", exist_ok=True)
-        os.makedirs(f"{splits_folder}/{optim_config}/{gender}", exist_ok=True)
-        np.savetxt(f"{splits_folder}/{optim_config}/{gender}/train.txt", splits[gender]["train"], newline="\n", fmt="%s")
-        np.savetxt(f"{splits_folder}/{optim_config}/{gender}/validation.txt", splits[gender]["validation"], newline="\n", fmt="%s")
-        np.savetxt(f"{splits_folder}/{optim_config}/{gender}/test.txt", splits[gender]["test"], newline="\n", fmt="%s")
+        for gender in ['female', 'male']:
+            os.makedirs(f"{splits_folder}/{optim_config}/{gender}", exist_ok=True)
+            np.savetxt(f"{splits_folder}/{optim_config}/{gender}/train.txt", splits[gender]["train"], newline="\n", fmt="%s")
+            np.savetxt(f"{splits_folder}/{optim_config}/{gender}/validation.txt", splits[gender]["validation"], newline="\n", fmt="%s")
+            np.savetxt(f"{splits_folder}/{optim_config}/{gender}/test.txt", splits[gender]["test"], newline="\n", fmt="%s")
 
     # Compress archive
     import shutil
