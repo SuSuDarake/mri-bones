@@ -42,6 +42,10 @@ Codes to infer segmentations on a new dataset and generate pointclouds. Both cod
 python3.9 data_processing/inference_nnunet.py (-F) (-sid sid)
 ```
 
+Code to create all the pointcloud in a pc folder, also uses the [config file](./data_processing/config.yaml).
+```bash
+python3.9 data_processing/process_machann_data.py (-F) (-sid sid)
+```
 
 Run the skeleton fits for one subject:
 ```bash
