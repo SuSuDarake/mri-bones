@@ -190,63 +190,6 @@ def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',de
         # plt.show()
         plt.clf()
 
-def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  models_to_test = [], exclude= None, device='cpu'):
-    data = {'male': [], 'female': []}
-    for gender in ['female', 'male']:
-        list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
-        # Initialize metrics
-        
-        for sid in list_of_sids:
-            if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
-                    continue
-            if(exclude is not None):
-                if sid in exclude:
-                    continue
-            if sid not in os.listdir(os.path.join(output_folder,gender)):
-                continue
-            # Set Up skeleton inference
-            just_fit_skel = True
-            skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                        debug, gender, just_fit_skel, device = device,)
-            
-            try:
-                distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
-                for j,model in enumerate(models_to_test):
-                    if model == 'osso':
-                        continue
-                    data[gender].append({'distance':distances.loc[(distances['model']==model),metric].values[0][0],
-                                            'model': model,
-                                            'bone': 'joints', })
-            except Exception as e:
-                    print(f"Subject {sid} from {gender} skipped for boxplot generation joint distance!")
-
-        df=pd.DataFrame(data[gender])
-        df['model']=df['model'].str.upper()
-        df['model']=df['model'].str.replace('NEW-SKEL','ours')
-        # print(tabulate(df, headers='keys', tablefmt='psql'))
-        # df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
-        sns.set_theme(style="darkgrid")
-        ax = sns.boxplot(x="bone", 
-                    y="distance",
-                    hue="model", 
-                    palette=["r", "b"],
-                    data=df,
-                    width=0.6,
-                    showmeans=False,
-                    showfliers=False)
-
-        # Add a title
-        plt.title(f"Joint Distance between our prediction and SKEL to GT for {gender}")
-
-        # Add labels to the axes
-        plt.ylabel(f"Distance in (mm)")
-        plt.xlabel("Bone groups")
-        # Sometimes ou just love Python for doing unhinged stuff like this!
-        #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
-        plt.savefig(os.path.join(output_folder,f"{key}_{gender}.pdf"), format="pdf", bbox_inches="tight")
-        #plt.show()
-        plt.clf()
-
 
 def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hit_path):
     def get_data_s2m(gender, metric, model):
@@ -264,10 +207,10 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
             if metric=='bone_distances':
                 for key in p.keys():
                     
-                    data.extend(p[key][0].tolist())
+                    data.extend(p[key])
             else:
                 
-                data.extend(p[0].tolist())
+                data.extend(p.tolist())
 
             # except:
             #     print(f'Exception {patient} for {model}')
@@ -440,7 +383,7 @@ if __name__ == "__main__":
         metrics_list[i]= metric_name[i]
     del args.metrics #Remove useless metrics now that the variable is assigned in a dictionnary
     # DO NOT PUT HIT IN LIST OF MODELS TO TEST, only specify the HIT data path in script call
-    models_to_test = ['osso', 'skel', 'skel_skin_lin_regressor', 'skel_2s_lin_regressor'] # Regular models to test with the name of the folder in which they can be found for the distance metric
+    models_to_test = ['osso', 'skel', 'skel_skin_lin_regressor', 'skel_2s_lin_regressor', ] # 'refined_data' Regular models to test with the name of the folder in which they can be found for the distance metric
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')

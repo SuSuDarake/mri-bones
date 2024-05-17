@@ -24,7 +24,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 from mri_bones.utils.bones import *
-from mri_bones.utils.process_geom import compare_bone_mesh_to_pcd, rudim_mesh, rudim_pointcloud, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
+from mri_bones.utils.process_geom import merge_meshes, get_submesh, compare_bone_mesh_to_pcd, rudim_mesh, rudim_pointcloud, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, PRECOMPUTED_SKEL_BONE_MASKS
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel
@@ -250,6 +250,10 @@ class skeletonInference(object):
         for j in models_to_test:
             self._models_to_test[j] = {}
             self._models_to_test[j]['path'] = os.path.join(self._output_folder, self._gender, self._sequence_id, j)
+            if not os.path.isdir(self._models_to_test[j]['path']):
+                for dir_n in os.listdir(os.path.join(self._output_folder, self._gender, self._sequence_id)):
+                    if j in dir_n:
+                        self._models_to_test[j]['path'] = os.path.join(self._output_folder, self._gender, self._sequence_id, dir_n)
             self._models_to_test[j]['bone_distances'] = {}
             self._models_to_test[j]['skel_distances'] = {}
         
@@ -377,18 +381,21 @@ class skeletonInference(object):
                 combined_mesh = merge_meshes_from_paths(bone_path)
                 # TODO : correct lines to remove sacrum
                 if bone == 'Pelvis' and model != 'osso':
-                    combined_mesh = rudim_mesh(vertices = combined_mesh.vertices[self.SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu')], faces = combined_mesh.faces[self.SKEL_BONE_SEG['Pelvis']['mask_f'].to('cpu')])
+                    new_verts, new_faces, _, _ = get_submesh(verts = combined_mesh.vertices, 
+                                                             faces = combined_mesh.faces, 
+                                                             verts_retained = self.SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu'))
+                    combined_mesh = rudim_mesh(vertices = new_verts, faces = torch.Tensor(new_faces))
+                    # combined_mesh = rudim_mesh(vertices = combined_mesh.vertices[self.SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu')], faces = combined_mesh.faces[self.SKEL_BONE_SEG['Pelvis']['mask_f'].to('cpu')])
                 # Launch comparisons (in distance)
                     
                 if 'mesh' not in self._models_to_test[model]:
                     self._models_to_test[model]['mesh'] = combined_mesh
                 else:
-                    new_faces = torch.cat([self._models_to_test[model]['mesh'].faces, combined_mesh.faces])
-                    new_vertices = torch.cat([self._models_to_test[model]['mesh'].vertices, combined_mesh.vertices])
-                    self._models_to_test[model]['mesh'] = rudim_mesh(vertices = new_vertices, faces = new_faces)
-                s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='p2p', device=self._device)
+                    new_trimesh = merge_meshes([self._models_to_test[model]['mesh'].to_trimesh(), combined_mesh.to_trimesh()])
+                    self._models_to_test[model]['mesh'] = rudim_mesh(vertices = torch.Tensor(new_trimesh.vertices), faces = torch.Tensor(new_trimesh.faces))
+                s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='p2m', device=self._device)
                 
-                self._models_to_test[model]['bone_distances'][bone].extend(1000*torch.sqrt(s2m_distance))
+                self._models_to_test[model]['bone_distances'][bone].extend((1000*torch.sqrt(s2m_distance)).tolist())
                 
                 s2m_mean, s2m_max, s2m_std, s2m_median = torch.sqrt(s2m_distance).mean().item(), torch.sqrt(s2m_distance).max().item(), torch.sqrt(s2m_distance).std().item(), torch.sqrt(s2m_distance).median().item()
                 data_struct.append({
@@ -407,9 +414,9 @@ class skeletonInference(object):
                 self._models_to_test['hit']['path'] = self._hit_skeleton_path
                 self._models_to_test['hit']['skel_distances'] = []
                 self._models_to_test[model]['mesh'] = merge_meshes_from_paths([self._hit_skeleton_path])
-            s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = self._models_to_test[model]['mesh'], pcd = combined_pcd_gt, type='p2p', device = self._device)
+            s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = self._models_to_test[model]['mesh'], pcd = combined_pcd_gt, type='p2m', device = self._device)
             self._models_to_test[model]['skel_distances'] = 1000*torch.sqrt(s2m_distance)
-            if np.max(self._models_to_test[model]['skel_distances'][0].tolist())>100:
+            if np.max(self._models_to_test[model]['skel_distances'].tolist())>100:
                 print()
         if np.mean(self._models_to_test['hit']['skel_distances'][0].tolist())<np.mean(self._models_to_test['skel_skin_lin_regressor']['skel_distances'][0].tolist()):
             print()
@@ -438,15 +445,24 @@ class skeletonInference(object):
                                                     skelmesh=True)
             if self._debug:          
                 self.save_skel_mesh_from_optim(path_optim, output_betas)
-            p2v_dist_list = []
+            s2m_dist_list = []
             for bone in colour_bones:
                 combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]])
-                self.gt_pcd[bone]=torch.FloatTensor([combined_pcd_gt.points.tolist()])
-                v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
-                                                                    x=output_betas.skel_verts[:, self.SKEL_BONE_SEG[bone]['mask_v']],
-                                                                    y=self.gt_pcd[bone].to(self._device))
-                p2v_dist_list.extend(p2v_dist.tolist()[0])
-            distance_skel_optim.loc['mean', self._optim_config[i]], distance_skel_optim.loc['max', self._optim_config[i]] = 1000*np.mean(p2v_dist_list), 1000*np.max(p2v_dist_list)
+                # skel_mesh = rudim_mesh(vertices = output_betas.skel_verts.to('cpu'), faces = self._skel_layer.skel_f.to('cpu'))
+                # bone_mesh = rudim_mesh(vertices = output_betas.skel_verts.to('cpu')[0][self.SKEL_BONE_SEG[bone]['mask_v'].to('cpu')], 
+                # faces = self._skel_layer.skel_f.to('cpu')[ self.SKEL_BONE_SEG[bone]['mask_f'].to('cpu')])
+                new_verts, new_faces, _, _ = get_submesh(verts = output_betas.skel_verts.to('cpu')[0], 
+                                                         faces = self._skel_layer.skel_f.to('cpu'), 
+                                                         verts_retained = self.SKEL_BONE_SEG[bone]['mask_v'].to('cpu'))
+                bone_mesh = rudim_mesh(vertices = new_verts, faces = torch.Tensor(new_faces))
+                s2m_dist, _, _ ,_ = compare_bone_mesh_to_pcd(bone_mesh, combined_pcd_gt, type="p2m", device=self._device)
+                s2m_dist_list.extend(torch.sqrt(s2m_dist))
+                # self.gt_pcd[bone]=torch.FloatTensor([combined_pcd_gt.points.tolist()])
+                # v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
+                #                                                     x=output_betas.skel_verts[:, self.SKEL_BONE_SEG[bone]['mask_v']],
+                #                                                     y=self.gt_pcd[bone].to(self._device))
+                # s2m_dist_list.extend(p2v_dist.tolist()[0])
+            distance_skel_optim.loc['mean', self._optim_config[i]], distance_skel_optim.loc['max', self._optim_config[i]] = 1000*np.mean(s2m_dist_list), 1000*np.max(s2m_dist_list)
 
         return distance_skel_optim
     
