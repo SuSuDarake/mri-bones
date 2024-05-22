@@ -46,7 +46,7 @@ Code to create all the pointcloud in a pc folder, also uses the [config file](./
 ```bash
 python3.9 data_processing/process_machann_data.py (-F) (-sid sid)
 ```
-
+##### Skeleton fitting
 Run the skeleton fits for one subject:
 ```bash
 python scripts/launch_osso_skel_smpl.py -p path/to/data -sid sid -g gender -o path/to/folder --just_fit_skel
@@ -84,7 +84,7 @@ Learn a joint regressor from the data:
 ```bash
 python joint_reg/lin_regressor.py -i path/to/data/folder 
 ```
-
+##### Compute all the metrics
 Compute metrics for predicted skeletons and/or for optimisation configs. The code will work if you specify every proposed option at the same time.
 Metrics for predicted skeletons, where m are the metrics of interest with distance from prediction to groundtruth, and joint_distances from predicted to groundtruth :
 ```bash
@@ -100,7 +100,7 @@ Metrics for the distance between the various SKEL fits and groudtruth, where you
 ```bash
 python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -oc results_optim_JointsDisplacement results_optim_JointsDisplacement_Poses_Betas_hierarchical results_optim_JointsDisplacement_Poses_Betas -m skel_optim_distance
 ```
-
+##### Data vizualisation
 Generate a PDF file with all the meshes and pointclouds from groundtruth, SMPL/freevert fit, and skel fits as well as distances between all of these and the groundtruth.
 ```bash
 python3.8 scripts/Generate_PDF_metrics.py -p path/to/dataset -o /path/to/output -F (-sid AF)
