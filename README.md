@@ -88,27 +88,27 @@ python joint_reg/lin_regressor.py -i path/to/data/folder
 Compute metrics for predicted skeletons and/or for optimisation configs. The code will work if you specify every proposed option at the same time.
 Metrics for predicted skeletons, where m are the metrics of interest with distance from prediction to groundtruth, and joint_distances from predicted to groundtruth :
 ```bash
-python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -m distance joint_distance
+python3.9 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -m distance joint_distance
 ```
 
 You can add HIT folder path for the script to also compute the distances with the prediction from HIT (mountable from /media/veracrypt1/Datasets/HIT_inference/mri_bones_dataset/):
 ```bash
-python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -m distance --hit_path /path/to/HIT
+python3.9 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -m distance --hit_path /path/to/HIT
 ```
 
 Metrics for the distance between the various SKEL fits and groudtruth, where you need to specify all the optimisation configuration that are of interest to you :
 ```bash
-python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -oc results_optim_JointsDisplacement results_optim_JointsDisplacement_Poses_Betas_hierarchical results_optim_JointsDisplacement_Poses_Betas -m skel_optim_distance
+python3.9 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -oc results_optim_JointsDisplacement results_optim_JointsDisplacement_Poses_Betas_hierarchical results_optim_JointsDisplacement_Poses_Betas -m skel_optim_distance
 ```
 ##### Data vizualisation
 Generate a PDF file with all the meshes and pointclouds from groundtruth, SMPL/freevert fit, and skel fits as well as distances between all of these and the groundtruth.
 ```bash
-python3.8 scripts/Generate_PDF_metrics.py -p path/to/dataset -o /path/to/output -F (-sid AF)
+python3.9 scripts/Generate_PDF_metrics.py -p path/to/dataset -o /path/to/output -F (-sid AF)
 ```
 
 Generate a table with the max distance to groundtruth for the skeleton of every optimisation fits to compare them directly.
 ```bash
-python3.8 data-processing/Get_optimisation2gt_distances.py -p path/to/dataset -o /path/to/output -F
+python3.9 data-processing/Get_optimisation2gt_distances.py -p path/to/dataset -o /path/to/output -F
 ```
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset
