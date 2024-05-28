@@ -370,31 +370,40 @@ def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',de
 def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hit_path):
     def get_data_s2m(gender, metric, model):
         data=[]
+        mean_list = []
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
             if not os.path.isdir(os.path.join(output_folder, gender, patient)):
                  continue
-            if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results')) or patient in exclude:
+            if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results'))  and metric != 'mean_distances':
                 continue
-            if patient not in test_set:
+            if patient not in test_set or patient in exclude:
                 continue
-            # try:
-            with open(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{model}.pickle"),'rb') as handle:
-                    p = pickle.load(handle)
+            
+            if metric != 'mean_distances':
+                with open(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{model}.pickle"),'rb') as handle:
+                        p = pickle.load(handle)
+            else:
+                with open(os.path.join(output_folder,gender,patient,'results',f"metrics_skel_distances_{model}.pickle"),'rb') as handle:
+                        p = pickle.load(handle)
             if metric=='bone_distances':
                 for key in p.keys():
                     
                     data.extend(p[key])
-            else:
+            elif metric == 'skel_distances':
                 
                 data.extend(p.tolist())
+            else:
+                mean_list.append(np.mean(p.tolist()))
 
-            # except:
-            #     print(f'Exception {patient} for {model}')
-            #     pass
         if len(data)==0:
             data=0
-        mean, mx, std, median = np.mean(data), np.max(data), np.std(data), np.median(data)
-        return mean, mx, std, median
+        if metric == 'mean_distances':
+            mean, mx, std, mn = np.mean(mean_list), np.max(mean_list), np.std(mean_list), np.median(mean_list)
+        else:
+            mean, mx, std, mn = np.mean(data), np.max(data), np.std(data), np.median(data)
+        return mean, mx, std, mn
+    
+
     def get_data_joint(gender, metric, model):
         data=[]
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
@@ -405,8 +414,8 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
                 continue
             df = pd.read_csv(os.path.join(output_folder,gender,patient,'results',f"metrics_{metric}_{gender}_{patient}.csv"), skiprows=1,index_col=0,sep='\t')
             data.append(df.loc[df['model']==model,'Distance'].values[0])
-        mean, mx, std, median = np.mean(data), np.max(data), np.std(data), np.median(data)
-        return mean, mx, std, median
+        mean, mx, std, min = np.mean(data), np.max(data), np.std(data), np.min(data)
+        return mean, mx, std, min
     
     
     
@@ -414,7 +423,7 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
 
     if 'distance' in new_metrics:
         new_metrics.remove('distance')
-        new_metrics.extend(['skel_distances', 'bone_distances'])
+        new_metrics.extend(['skel_distances', 'bone_distances', 'mean_distances'])
     for metric in new_metrics:
         if metric=='skel_optim_distance':
             continue
@@ -424,7 +433,7 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
             latex.write('\\begin{tabular}{@{}cccccccccccc@{}}\n')
             latex.write('\\toprule\n')
         with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
-            if metric == 'skel_distances' or metric == "bone_distances" or metric == 'joint_distance':
+            if metric == 'skel_distances' or metric == "bone_distances" or metric == 'joint_distance' or metric == 'mean_distances':
                 s=r" & \multicolumn{5}{c}{Female} & & \multicolumn{5}{c}{Male} \\ \cmidrule(lr){2-6} \cmidrule(l){8-12} "
                 s+='\n'
                 latex.write(s)
@@ -438,11 +447,14 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
                 s+=r" \\ \midrule"
                 latex.write(s)
                 latex.write('\n')
-        if metric == 'skel_distances' or metric == "bone_distances":
-            if hit_path is not None and metric == 'skel_distances':
+        if metric == 'skel_distances' or metric == "bone_distances" or metric == 'mean_distances':
+            if hit_path is not None and (metric == 'skel_distances' or metric == 'mean_distances'):
                 models = models_to_test.copy()
                 models.append('hit')
-                
+                try:
+                    models[1], models[2], models[3] = models[3], models[1], models[2]
+                except:
+                    pass
             else:
                 models = models_to_test.copy()
             
@@ -452,7 +464,9 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
                 mean_male, mx_male, std_male, median_male = get_data_s2m('male', metric, model)
                 with open(os.path.join(output_folder,f'LATEX_{metric}.tex'),'a') as latex:
                     if model=='skel_skin_lin_regressor':
-                        s='OURS & '
+                        s=r'\SKELP & '
+                    elif model=='hit':
+                        s=r'\HIT & '
                     else:
                         m = model.replace('_',' ')
                         s=f'{m.upper()} & '
@@ -544,10 +558,10 @@ if __name__ == "__main__":
     with open(os.path.join('data_processing','data','blacklist.txt'),'r') as file:
         exclude = file.read()
         exclude = exclude.split('\n')
-    with open(os.path.join('joint_reg','data','v2','refined_hit_splits','male', 'test.txt'),'r') as file:
+    with open(os.path.join('joint_reg','data','v2','splits_hit','male', 'test.txt'),'r') as file:
         test_set = file.read()
         test_set = test_set.split('\n')
-    with open(os.path.join('joint_reg','data','v2','refined_hit_splits', 'female', 'test.txt'),'r') as file:
+    with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'test.txt'),'r') as file:
         test_set.extend(file.read().split('\n'))
     # Store the name of the dataframe columns of interest
     metric_name = {'distance':['mean', 'max', 'std', 'median'], 'skel_optim_distance':['mean','max'], 'joint_distance':['Distance']}
@@ -563,7 +577,7 @@ if __name__ == "__main__":
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-    compute_metrics = False
+    compute_metrics = True
     if compute_metrics:
         main(**vars(args), device=device, metrics_list = metrics_list.keys(),test_set=test_set, models_to_test = models_to_test)
     
