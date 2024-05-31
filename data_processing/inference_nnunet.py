@@ -256,7 +256,7 @@ if __name__=='__main__':
     else:
         data_path = root_path
     model_path = config['nnUNet_results']
-
+    force_recompute = config['force_recompute']
     predictor = nnUNetPredictor(
             tile_step_size=0.5,
             use_gaussian=True,
@@ -287,7 +287,7 @@ if __name__=='__main__':
                 if os.path.isdir(os.path.join(data_path,sex,patient)):
                     if args.sid=='-1' or patient==args.sid:
                         path_patient=os.path.join(data_path,sex,patient)
-                        make_prediction(path_patient,palette,args.force_recompute,all_folders,bones_folders)
+                        make_prediction(path_patient,palette,force_recompute,all_folders,bones_folders)
                    
     else:
         for patient in sorted(os.listdir(os.path.join(data_path))):
@@ -295,4 +295,4 @@ if __name__=='__main__':
                 if args.sid=='-1' or patient==args.sid:
                     print(patient)
                     path_patient=os.path.join(data_path,patient)
-                    make_prediction(path_patient,palette,args.force_recompute,all_folders,bones_folders)
+                    make_prediction(path_patient,palette,force_recompute,all_folders,bones_folders)
