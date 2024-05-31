@@ -467,14 +467,22 @@ class skeletonInference(object):
         return distance_skel_optim
     
     def save_skel_mesh_from_optim(self, path_optim, output_betas):
-        skel_pcd = rudim_pointcloud(points = output_betas.skel_verts[0].to('cpu'))
-        o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skel_fit.ply'), skel_pcd.to_o3d())
+        # skel_pcd = rudim_pointcloud(points = output_betas.skel_verts[0].to('cpu'))
+        # o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skel_fit.ply'), skel_pcd.to_o3d())
+
+        skel_mesh = rudim_mesh(vertices = output_betas.skel_verts[0].to('cpu'), faces = self._skel_layer.skel_f.to('cpu'))
+        skel_mesh.to_trimesh().export(path_optim.replace('skel_opt_0.npz','skel_fit.ply'))
+        
         try:
             os.remove(path_optim.replace('skel_opt_0.npz','skel_inf.ply'))
         except:
             pass
-        skin_pcd = rudim_pointcloud(points = output_betas.skin_verts[0].to('cpu'))
-        o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skin_fit.ply'), skin_pcd.to_o3d())
+        
+        skin_mesh = rudim_mesh(vertices = output_betas.skin_verts[0].to('cpu'), faces = self._skel_layer.skin_f.to('cpu'))
+        skin_mesh.to_trimesh().export(path_optim.replace('skel_opt_0.npz','skin_fit.ply'))
+        
+        # skin_pcd = rudim_pointcloud(points = output_betas.skin_verts[0].to('cpu'))
+        # o3d.io.write_point_cloud(path_optim.replace('skel_opt_0.npz','skin_fit.ply'), skin_pcd.to_o3d())
         try:
             os.remove(path_optim.replace('skel_opt_0.npz','skin_inf.ply'))
         except:
