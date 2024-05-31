@@ -58,12 +58,6 @@ Run the skeleton fits for the entire dataset:
 python scripts/launch_osso_skel_smpl.py -p path/to/data -sid all -g None -o path/to/folder --just_fit_skel
 ```
 
-Run the metrics evaluation:
-
-```bash
-python scripts/launch_osso_skel_smpl.py -p path/to/data -sid sid -g gender -o path/to/folder
-```
-
 Run the bone optimization:
 ```shell
 scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_config
