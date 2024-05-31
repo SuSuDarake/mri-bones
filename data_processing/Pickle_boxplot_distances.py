@@ -4,10 +4,12 @@ from matplotlib.backends.backend_pdf import PdfPages
 import sys
 import pandas as pd
 import seaborn as sns
+import tqdm
 import pickle
 import numpy as np
 sys.path.append('./')
-from mri_bones.utils.process_geom import open_mesh_from_path, open_pcd_from_path, compare_bone_mesh_to_pcd
+from mri_bones.utils.process_geom import merge_meshes, get_submesh, rudim_mesh, merge_meshes_from_paths, merge_pointclouds_from_paths_forced, open_mesh_from_path, open_pcd_from_path, compare_bone_mesh_to_pcd
+from mri_bones.utils.bones import *
 import torch
 
 path = '/home/lchallie/Documents/Datasets/output_machann/'
@@ -22,6 +24,12 @@ with open(os.path.join('joint_reg','data','v2','splits_hit','male', 'test.txt'),
 with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'test.txt'),'r') as file:
     test_set.extend(file.read().split('\n'))
 
+with open(os.path.join('joint_reg','data','v2','splits_hit','male', 'train.txt'),'r') as file:
+    train_set = file.read()
+    train_set = train_set.split('\n')
+with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'train.txt'),'r') as file:
+    train_set.extend(file.read().split('\n'))
+
 l_distances = []
 l_max_distances = []
 methods = ['skel_skin_lin_regressor', 'skel', 'osso','hit']
@@ -29,37 +37,22 @@ all_means_g = {}
 all_means = {}
 
 device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-all_values = {}
+all_values_test = {}
+all_values_train = {}
 for gender in ['male','female']:
-    all_values[gender] = {}
-    for sid in os.listdir(os.path.join(path, gender)):
+    SKEL_BONE_SEG = PRECOMPUTED_SKEL_BONE_MASKS[gender]
+    all_values_test[gender] = {}
+    all_values_train[gender] = {}
+    for sid in tqdm.tqdm(os.listdir(os.path.join(path, gender))):
         if sid in test_set:
-            all_values[gender][sid] = {}
+            all_values_test[gender][sid] = {}
             for method in methods:
                 
                 path_sid = os.path.join(path, gender, sid)
                 with open(os.path.join(path,gender,sid,'results',f"metrics_skel_distances_{method}.pickle"),'rb') as handle:
                     p = pickle.load(handle)
-                if method == 'skel_skin_lin_regressor':
-                    l_distances.extend(p.tolist())
-                    l_max_distances.append(np.max(p.tolist()))
-                if method not in all_means_g.keys():
-
-                    all_means_g[method] = {}
-                    
-                    all_means_g[method][gender] = [np.mean(p.tolist())]
-
-                    all_means[method] = [np.mean(p.tolist())]
-
-                elif gender not in all_means_g[method].keys():
-                    all_means_g[method][gender] = [np.mean(p.tolist())]
-                    all_means[method].append(np.mean(p.tolist()))
-
-                else:
-                    all_means_g[method][gender].append(np.mean(p.tolist()))
-                    all_means[method].append(np.mean(p.tolist()))
                 
-                all_values[gender][sid][method] = p.tolist()
+                all_values_test[gender][sid][method] = p.tolist()
             smpl_mesh = open_mesh_from_path(os.path.join(init_path, gender, sid, 'img_0_freev.ply'))
             pc_skin = open_pcd_from_path(os.path.join(init_path, gender, sid, 'pc', 'BODY_CONTOUR_pc_corrected.ply'))
 
@@ -67,12 +60,52 @@ for gender in ['male','female']:
 
             distance = 1000*torch.sqrt(distance)
 
-            all_values[gender][sid]['skin'] = distance.tolist()
+            all_values_test[gender][sid]['skin'] = distance.tolist()
+        elif sid in train_set:
+            gt_path = {}
+            pred_skels = {}
             
+            for bone in colour_bones:
+                gt_path[bone] = os.path.join(init_path, gender, sid, 'pc', f"{bone}_CONTOUR_pc_corrected.ply")
+                for model in ['osso', 'skel']:
+                    if model == 'osso':
+                        bone_path = [os.path.join(path, gender, sid, 'osso', "mri_smpl_skel_posed_per_parts", 
+                                                  f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone]]
+                    else:
+                        bone_path = [os.path.join(path, gender, sid, 'skel', f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
+                    combined_mesh = merge_meshes_from_paths(bone_path)
+                    if bone == 'Pelvis' and model != 'osso':
+                        new_verts, new_faces, _, _ = get_submesh(verts = combined_mesh.vertices, 
+                                                                faces = combined_mesh.faces, 
+                                                                verts_retained = SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu'))
+                        combined_mesh = rudim_mesh(vertices = new_verts, faces = torch.Tensor(new_faces))
+                    if model not in pred_skels.keys():
+                        pred_skels[model] = combined_mesh
+                    else:
+                        new_trimesh = merge_meshes([pred_skels[model].to_trimesh(), combined_mesh.to_trimesh()])
+                        pred_skels[model] = rudim_mesh(vertices = torch.Tensor(new_trimesh.vertices), faces = torch.Tensor(new_trimesh.faces))
+            pc_bone = merge_pointclouds_from_paths_forced(list(gt_path.values()))
+            all_values_train[gender][sid] = {}
+            
+            for model in ['osso', 'skel']:
+                mesh = pred_skels[model]
+                distance,_,_,_ = compare_bone_mesh_to_pcd(mesh = mesh, pcd = pc_bone, device=device)
+                distance = 1000*torch.sqrt(distance)
+                all_values_train[gender][sid][model] = distance.tolist()
+            
+            smpl_mesh = open_mesh_from_path(os.path.join(init_path, gender, sid, 'img_0_freev.ply'))
+            pc_skin = open_pcd_from_path(os.path.join(init_path, gender, sid, 'pc', 'BODY_CONTOUR_pc_corrected.ply'))
+
+            distance,_,_,_ = compare_bone_mesh_to_pcd(mesh = smpl_mesh, pcd = pc_skin, device=device)
+
+            distance = 1000*torch.sqrt(distance)
+
+            all_values_train[gender][sid]['skin'] = distance.tolist()
+           
 
 
 df = pd.DataFrame([(gender, name, method, value)
-                   for gender, gender_data in all_values.items()
+                   for gender, gender_data in all_values_test.items()
                    for name, methods in gender_data.items()
                    for method, values in methods.items()
                    for value in values],
@@ -96,7 +129,7 @@ if subject == 'all':
 
             fig = plt.figure()
             sns.boxplot(data=df_skin.loc[df_skin['Gender']==gender], x='Name', y='Value', showmeans=True, showfliers = False)
-            plt.title(f'skin points to freevert mesh for {gender}')
+            plt.title(f'skin points to freevert mesh for {gender} in mm')
             plt.xticks(rotation = 90, fontsize = 3)
             pdf.savefig(fig)
             plt.close(fig)
@@ -114,11 +147,65 @@ else:
 
         fig = plt.figure()
         sns.boxplot(data=df_skin, x='Name', y='Value', showmeans=True, showfliers = False)
-        plt.title(f'skin points to freevert mesh')
+        plt.title(f'skin points to freevert mesh in mm')
         plt.xticks(rotation = 90, fontsize = 3)
         pdf.savefig(fig)
         plt.close(fig)
 
+df = pd.DataFrame([(gender, name, method, value)
+                   for gender, gender_data in all_values_train.items()
+                   for name, methods in gender_data.items()
+                   for method, values in methods.items()
+                   for value in values],
+                  columns=['Gender', 'Name', 'Method', 'Value'])
+pdf_filepath = os.path.join(path,f"all_subjects_train.pdf")
+
+mask = df['Method'] == 'skin'
+df_skin = df[mask]
+df = df[~mask]
+
+with PdfPages(pdf_filepath) as pdf:
+        for gender in ['male', 'female']:
+            infe = 0
+            sup = 0
+            for i in range(0, len(all_values_train[gender].keys()),25):
+                sub_list = list(all_values_train[gender].keys())[i:i+25]
+
+                fig = plt.figure()
+                sns.boxplot(data=df.loc[df['Name'].isin(sub_list)], x='Name', y='Value', hue='Method', hue_order=['osso','skel',], showmeans=True)
+                plt.title(gender)
+                plt.xticks(rotation = 90, fontsize = 3)
+                pdf.savefig(fig)
+                plt.close(fig)
+
+                less_sub_list = [] #Create a list with high whiskers less than 5mm and more than 5 mm
+                more_sub_list = []
+                for sub in sub_list:
+                    first, third = df_skin.loc[df_skin['Name']==sub,'Value'].quantile([0.25,0.75])
+                    high = third + 1.5*(third - first)
+                    if high > 5:
+                        more_sub_list.append(sub)
+                    else:
+                        less_sub_list.append(sub)
+                if len(less_sub_list)!=0:
+                    infe+=len(less_sub_list)
+                    fig = plt.figure()
+                    sns.boxplot(data=df_skin.loc[df_skin['Name'].isin(less_sub_list)], x='Name', y='Value', showmeans=True, showfliers = False)
+                    plt.title(f'skin points to freevert mesh for {gender} in mm')
+                    plt.xticks(rotation = 90, fontsize = 3)
+                    # plt.ylim((0, 40))
+                    pdf.savefig(fig)
+                    plt.close(fig)
+                if len(more_sub_list)!=0:
+                    sup+=len(more_sub_list)
+                    fig = plt.figure()
+                    sns.boxplot(data=df_skin.loc[df_skin['Name'].isin(more_sub_list)], x='Name', y='Value', showmeans=True, showfliers = False)
+                    plt.title(f'skin points to freevert mesh for {gender} in mm')
+                    plt.xticks(rotation = 90, fontsize = 3)
+                    # plt.ylim((0, 40))
+                    pdf.savefig(fig)
+                    plt.close(fig)
+            print(f'Gender {gender} has {infe} subjects less than 5mm and {sup} more than 5 mm')
 if False:
     fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(2, 2)
     axs = [ax1, ax2, ax3, ax4]
