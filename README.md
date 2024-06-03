@@ -107,12 +107,12 @@ python3.9 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /pat
 ##### Data vizualisation
 Generate a PDF file with all the meshes and pointclouds from groundtruth, SMPL/freevert fit, and skel fits as well as distances between all of these and the groundtruth.
 ```bash
-python3.9 scripts/Generate_PDF_metrics.py -p path/to/dataset -o /path/to/output -F (-sid AF)
+python3.9 scripts/Generate_PDF_optimizations.py -p path/to/dataset -o /path/to/output -F (-sid AF)
 ```
 
-Generate a table with the max distance to groundtruth for the skeleton of every optimisation fits to compare them directly.
+Generate a PDF file with all the boxplot distances from SMPL files to grountruth, and predicted bones by all methods to groundtruth. Gives more information than the previous vizualisation.
 ```bash
-python3.9 data-processing/Get_optimisation2gt_distances.py -p path/to/dataset -o /path/to/output -F
+python3.9 data-processing/Pickle_boxplot_distances.py
 ```
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset

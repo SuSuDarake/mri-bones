@@ -33,7 +33,7 @@ with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'train.tx
 with open(os.path.join('joint_reg','data','v2','splits_hit','male', 'validation.txt'),'r') as file:
     validation_set = file.read()
     validation_set = validation_set.split('\n')
-with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'train.txt'),'r') as file:
+with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'validation.txt'),'r') as file:
     validation_set.extend(file.read().split('\n'))
 
 l_distances = []
