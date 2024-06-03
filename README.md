@@ -110,9 +110,9 @@ Generate a PDF file with all the meshes and pointclouds from groundtruth, SMPL/f
 python3.9 scripts/Generate_PDF_optimizations.py -p path/to/dataset -o /path/to/output -F (-sid AF)
 ```
 
-Generate a PDF file with all the boxplot distances from SMPL files to grountruth, and predicted bones by all methods to groundtruth. Gives more information than the previous vizualisation.
+Generate a PDF file with all the boxplot distances from SMPL files to grountruth, and predicted bones by all methods to groundtruth. Gives more information than the previous vizualisation. You can study a specific subject, as well as run the code for the entire dataset with -dt.
 ```bash
-python3.9 data-processing/Pickle_boxplot_distances.py
+python3.9 data-processing/Pickle_boxplot_distances.py -p path/to/dataset -o /path/to/output (-sid AF) (-dt)
 ```
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset
