@@ -256,7 +256,7 @@ if __name__=='__main__':
     else:
         data_path = root_path
     model_path = config['nnUNet_results']
-    force_recompute = config['force_recompute']
+    force_recompute = args.force_recompute
     predictor = nnUNetPredictor(
             tile_step_size=0.5,
             use_gaussian=True,
