@@ -30,7 +30,14 @@ with open(os.path.join('joint_reg','data','v2','splits_hit','male', 'train.txt')
 with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'train.txt'),'r') as file:
     train_set.extend(file.read().split('\n'))
 
+with open(os.path.join('joint_reg','data','v2','splits_hit','male', 'validation.txt'),'r') as file:
+    validation_set = file.read()
+    validation_set = validation_set.split('\n')
+with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'train.txt'),'r') as file:
+    validation_set.extend(file.read().split('\n'))
+
 l_distances = []
+add_bone_to_pdf = False
 l_max_distances = []
 methods = ['skel_skin_lin_regressor', 'skel', 'osso','hit']
 all_means_g = {}
@@ -62,36 +69,39 @@ for gender in ['male','female']:
 
             all_values_test[gender][sid]['skin'] = distance.tolist()
         elif sid in train_set:
-            gt_path = {}
-            pred_skels = {}
-            
-            for bone in colour_bones:
-                gt_path[bone] = os.path.join(init_path, gender, sid, 'pc', f"{bone}_CONTOUR_pc_corrected.ply")
-                for model in ['osso', 'skel']:
-                    if model == 'osso':
-                        bone_path = [os.path.join(path, gender, sid, 'osso', "mri_smpl_skel_posed_per_parts", 
-                                                  f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone]]
-                    else:
-                        bone_path = [os.path.join(path, gender, sid, 'skel', f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
-                    combined_mesh = merge_meshes_from_paths(bone_path)
-                    if bone == 'Pelvis' and model != 'osso':
-                        new_verts, new_faces, _, _ = get_submesh(verts = combined_mesh.vertices, 
-                                                                faces = combined_mesh.faces, 
-                                                                verts_retained = SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu'))
-                        combined_mesh = rudim_mesh(vertices = new_verts, faces = torch.Tensor(new_faces))
-                    if model not in pred_skels.keys():
-                        pred_skels[model] = combined_mesh
-                    else:
-                        new_trimesh = merge_meshes([pred_skels[model].to_trimesh(), combined_mesh.to_trimesh()])
-                        pred_skels[model] = rudim_mesh(vertices = torch.Tensor(new_trimesh.vertices), faces = torch.Tensor(new_trimesh.faces))
-            pc_bone = merge_pointclouds_from_paths_forced(list(gt_path.values()))
+
             all_values_train[gender][sid] = {}
-            
-            for model in ['osso', 'skel']:
-                mesh = pred_skels[model]
-                distance,_,_,_ = compare_bone_mesh_to_pcd(mesh = mesh, pcd = pc_bone, device=device)
-                distance = 1000*torch.sqrt(distance)
-                all_values_train[gender][sid][model] = distance.tolist()
+            if add_bone_to_pdf:
+                gt_path = {}
+                pred_skels = {}
+                
+                for bone in colour_bones:
+                    gt_path[bone] = os.path.join(init_path, gender, sid, 'pc', f"{bone}_CONTOUR_pc_corrected.ply")
+                    for model in ['osso', 'skel']:
+                        if model == 'osso':
+                            bone_path = [os.path.join(path, gender, sid, 'osso', "mri_smpl_skel_posed_per_parts", 
+                                                    f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone]]
+                        else:
+                            bone_path = [os.path.join(path, gender, sid, 'skel', f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
+                        combined_mesh = merge_meshes_from_paths(bone_path)
+                        if bone == 'Pelvis' and model != 'osso':
+                            new_verts, new_faces, _, _ = get_submesh(verts = combined_mesh.vertices, 
+                                                                    faces = combined_mesh.faces, 
+                                                                    verts_retained = SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu'))
+                            combined_mesh = rudim_mesh(vertices = new_verts, faces = torch.Tensor(new_faces))
+                        if model not in pred_skels.keys():
+                            pred_skels[model] = combined_mesh
+                        else:
+                            new_trimesh = merge_meshes([pred_skels[model].to_trimesh(), combined_mesh.to_trimesh()])
+                            pred_skels[model] = rudim_mesh(vertices = torch.Tensor(new_trimesh.vertices), faces = torch.Tensor(new_trimesh.faces))
+                pc_bone = merge_pointclouds_from_paths_forced(list(gt_path.values()))
+                
+                
+                for model in ['osso', 'skel']:
+                    mesh = pred_skels[model]
+                    distance,_,_,_ = compare_bone_mesh_to_pcd(mesh = mesh, pcd = pc_bone, device=device)
+                    distance = 1000*torch.sqrt(distance)
+                    all_values_train[gender][sid][model] = distance.tolist()
             
             smpl_mesh = open_mesh_from_path(os.path.join(init_path, gender, sid, 'img_0_freev.ply'))
             pc_skin = open_pcd_from_path(os.path.join(init_path, gender, sid, 'pc', 'BODY_CONTOUR_pc_corrected.ply'))
@@ -170,13 +180,13 @@ with PdfPages(pdf_filepath) as pdf:
             sup = 0
             for i in range(0, len(all_values_train[gender].keys()),25):
                 sub_list = list(all_values_train[gender].keys())[i:i+25]
-
-                fig = plt.figure()
-                sns.boxplot(data=df.loc[df['Name'].isin(sub_list)], x='Name', y='Value', hue='Method', hue_order=['osso','skel',], showmeans=True)
-                plt.title(gender)
-                plt.xticks(rotation = 90, fontsize = 3)
-                pdf.savefig(fig)
-                plt.close(fig)
+                if add_bone_to_pdf:
+                    fig = plt.figure()
+                    sns.boxplot(data=df.loc[df['Name'].isin(sub_list)], x='Name', y='Value', hue='Method', hue_order=['osso','skel',], showmeans=True)
+                    plt.title(gender)
+                    plt.xticks(rotation = 90, fontsize = 3)
+                    pdf.savefig(fig)
+                    plt.close(fig)
 
                 less_sub_list = [] #Create a list with high whiskers less than 5mm and more than 5 mm
                 more_sub_list = []
