@@ -17,6 +17,8 @@ git clone https://github.com/MarilynKeller/SKEL
 git clone https://github.com/MarilynKeller/aitviewer-skel.git
 git clone https://github.com/MarilynKeller/OSSO
 git clone https://github.com/MPI-IS/mesh.git
+git clone https://github.com/MIC-DKFZ/nnUNet.git
+
 ```
 Then, you need to install the requirements as well as Pytorch and Pytorch3d, in a new PIP environment that you can create like so :
 ```bash
@@ -29,6 +31,14 @@ PYTORCH3D_NO_NINJA=1 pip install "git+https://github.com/facebookresearch/pytorc
 ```
 
 You should set up the SMPL(H) models in the data folder. Refer to [the data instructions](./deps/Readme.md).
+
+Finally, you should install nnunetv2. In order to make the inference pipeline work, we need to add a few files to the imageio folder :
+```bash
+cp deps/reader_writer_registry.py deps/nnUNet/nnunetv2/imageio
+cp deps/hit_png_reader_writer.py deps/nnUNet/nnunetv2/imageio
+cd deps/nnUNet
+pip install -e .
+```
 
 --> This should be it!
 
