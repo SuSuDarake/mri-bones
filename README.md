@@ -20,24 +20,43 @@ git clone https://github.com/MPI-IS/mesh.git
 git clone https://github.com/MIC-DKFZ/nnUNet.git
 
 ```
-Then, you need to install the requirements as well as Pytorch and Pytorch3d, in a new PIP environment that you can create like so :
+Then, you need to install the requirements as well as Pytorch and Pytorch3d, in a new python3.9 environment (conda or venv). For conda, we can use :
 ```bash
-python3.9 -m deps/SKEL/skel_venv
-source deps/SKEL/skel_venv/bin/activate
-pip install -U pip
-pip install -r requirements.txt 
+conda create -n mribones python=3.9
+conda activate mribones
 pip3 install --force-reinstall torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
 PYTORCH3D_NO_NINJA=1 pip install "git+https://github.com/facebookresearch/pytorch3d.git"
 ```
 
+Afterward, we need to install SKEL, aitviewer-skel and OSSO :
+```bash
+cd deps/SKEL
+pip install git+https://github.com/mattloper/chumpy 
+pip install -e .
+cd ..
+cd aitviewer-skel 
+pip install -e .
+cd ..
+cd OSSO
+pip install -r requirements.txt
+cd ..
+cd mesh
+make all
+```
+
 You should set up the SMPL(H) models in the data folder. Refer to [the data instructions](./deps/Readme.md).
 
-Finally, you should install nnunetv2. In order to make the inference pipeline work, we need to add a few files to the imageio folder :
+The last modulethat you should install is nnunetv2. In order to make the inference pipeline work, we need to add a few files to the imageio folder :
 ```bash
 cp deps/reader_writer_registry.py deps/nnUNet/nnunetv2/imageio
 cp deps/hit_png_reader_writer.py deps/nnUNet/nnunetv2/imageio
 cd deps/nnUNet
 pip install -e .
+```
+
+And finally, get the last required libraries :
+```bash
+pip install -r requirements.txt
 ```
 
 --> This should be it!
