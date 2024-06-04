@@ -13,8 +13,8 @@ Firstly, we will just download all the dependencies :
 ```bash
 git clone https://gitlab.inria.fr/varora/mri-bones.git
 cd deps
-git clone https://github.com/MarilynKeller/SKEL
-git clone https://github.com/MarilynKeller/aitviewer-skel.git
+git clone -b joints_opt https://github.com/MarilynKeller/SKEL
+git clone -b skel https://github.com/MarilynKeller/aitviewer-skel.git
 git clone https://github.com/MarilynKeller/OSSO
 git clone https://github.com/MPI-IS/mesh.git
 git clone https://github.com/MIC-DKFZ/nnUNet.git
