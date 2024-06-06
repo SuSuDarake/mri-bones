@@ -55,7 +55,7 @@ def main(dataset_path, sequence_id, output_folder, new_regressor, description, t
             
             full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
-    else:
+    if(args.sequence_id != "all"):
         full_list = [_job(sequence_id=sequence_id, gender=gender),]
         process_batch = list(chunks(full_list, batch_size)) 
         batch_size=1
@@ -67,7 +67,6 @@ def main(dataset_path, sequence_id, output_folder, new_regressor, description, t
         start_id = list_of_all_ids.index(start_from)
     else:
         start_id = 0
-    
     #-------------------------------------------------------------------------------------------
     # Run the first sequential job: skeleton inference from surface registrations   
     for job in full_list[start_id:]:

@@ -81,7 +81,7 @@ class skeletonInference(object):
         self.SKEL_BONE_SEG = PRECOMPUTED_SKEL_BONE_MASKS[self._gender]
         
         # Set paths
-        assert os.path.exists(os.path.join(dataset_path, gender, sequence_id))
+        assert os.path.exists(os.path.join(dataset_path, gender, sequence_id)), f"ensure path is okay: {os.path.join(dataset_path, gender, sequence_id)}"
         self._osso_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "osso")
         self._skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel")
         if(new_regressor_path is not None):
