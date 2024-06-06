@@ -13,22 +13,51 @@ Firstly, we will just download all the dependencies :
 ```bash
 git clone https://gitlab.inria.fr/varora/mri-bones.git
 cd deps
-git clone https://github.com/MarilynKeller/SKEL
-git clone https://github.com/MarilynKeller/aitviewer-skel.git
+git clone -b joints_opt https://github.com/MarilynKeller/SKEL
+git clone -b skel https://github.com/MarilynKeller/aitviewer-skel.git
 git clone https://github.com/MarilynKeller/OSSO
 git clone https://github.com/MPI-IS/mesh.git
+git clone https://github.com/MIC-DKFZ/nnUNet.git
+
 ```
-Then, you need to install the requirements as well as Pytorch and Pytorch3d, in a new PIP environment that you can create like so :
+Then, you need to install the requirements as well as Pytorch and Pytorch3d, in a new python3.9 environment (conda or venv). For conda, we can use :
 ```bash
-python3.9 -m deps/SKEL/skel_venv
-source deps/SKEL/skel_venv/bin/activate
-pip install -U pip
-pip install -r requirements.txt 
+conda create -n mribones python=3.9
+conda activate mribones
 pip3 install --force-reinstall torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
 PYTORCH3D_NO_NINJA=1 pip install "git+https://github.com/facebookresearch/pytorch3d.git"
 ```
 
+Afterward, we need to install SKEL, aitviewer-skel and OSSO :
+```bash
+cd deps/SKEL
+pip install git+https://github.com/mattloper/chumpy 
+pip install -e .
+cd ..
+cd aitviewer-skel 
+pip install -e .
+cd ..
+cd OSSO
+pip install -r requirements.txt
+cd ..
+cd mesh
+make all
+```
+
 You should set up the SMPL(H) models in the data folder. Refer to [the data instructions](./deps/Readme.md).
+
+The last modulethat you should install is nnunetv2. In order to make the inference pipeline work, we need to add a few files to the imageio folder :
+```bash
+cp deps/reader_writer_registry.py deps/nnUNet/nnunetv2/imageio
+cp deps/hit_png_reader_writer.py deps/nnUNet/nnunetv2/imageio
+cd deps/nnUNet
+pip install -e .
+```
+
+And finally, get the last required libraries :
+```bash
+pip install -r requirements.txt
+```
 
 --> This should be it!
 
@@ -42,7 +71,11 @@ Codes to infer segmentations on a new dataset and generate pointclouds. Both cod
 python3.9 data_processing/inference_nnunet.py (-F) (-sid sid)
 ```
 
-
+Code to create all the pointcloud in a pc folder, also uses the [config file](./data_processing/config.yaml).
+```bash
+python3.9 data_processing/process_machann_data.py (-F) (-sid sid)
+```
+##### Skeleton fitting
 Run the skeleton fits for one subject:
 ```bash
 python scripts/launch_osso_skel_smpl.py -p path/to/data -sid sid -g gender -o path/to/folder --just_fit_skel
@@ -52,12 +85,6 @@ Run the skeleton fits for the entire dataset:
 
 ```bash
 python scripts/launch_osso_skel_smpl.py -p path/to/data -sid all -g None -o path/to/folder --just_fit_skel
-```
-
-Run the metrics evaluation:
-
-```bash
-python scripts/launch_osso_skel_smpl.py -p path/to/data -sid sid -g gender -o path/to/folder
 ```
 
 Run the bone optimization:
@@ -91,27 +118,27 @@ python3.8 scripts/launch_osso_skel_smpl.py -p path_to_data -sid all -g female/ma
 Compute metrics for predicted skeletons and/or for optimisation configs. The code will work if you specify every proposed option at the same time.
 Metrics for predicted skeletons, where m are the metrics of interest with distance from prediction to groundtruth, and joint_distances from predicted to groundtruth :
 ```bash
-python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -m distance joint_distance
+python3.9 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -m distance joint_distance
 ```
 
 You can add HIT folder path for the script to also compute the distances with the prediction from HIT (mountable from /media/veracrypt1/Datasets/HIT_inference/mri_bones_dataset/):
 ```bash
-python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -m distance --hit_path /path/to/HIT
+python3.9 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -m distance --hit_path /path/to/HIT
 ```
 
 Metrics for the distance between the various SKEL fits and groudtruth, where you need to specify all the optimisation configuration that are of interest to you :
 ```bash
-python3.8 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -oc results_optim_JointsDisplacement results_optim_JointsDisplacement_Poses_Betas_hierarchical results_optim_JointsDisplacement_Poses_Betas -m skel_optim_distance
+python3.9 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -oc results_optim_JointsDisplacement results_optim_JointsDisplacement_Poses_Betas_hierarchical results_optim_JointsDisplacement_Poses_Betas -m skel_optim_distance
 ```
-
+##### Data vizualisation
 Generate a PDF file with all the meshes and pointclouds from groundtruth, SMPL/freevert fit, and skel fits as well as distances between all of these and the groundtruth.
 ```bash
-python3.8 scripts/Generate_PDF_metrics.py -p path/to/dataset -o /path/to/output -F (-sid AF)
+python3.9 scripts/Generate_PDF_optimizations.py -p path/to/dataset -o /path/to/output -F (-sid AF)
 ```
 
-Generate a table with the max distance to groundtruth for the skeleton of every optimisation fits to compare them directly.
+Generate a PDF file with all the boxplot distances from SMPL files to grountruth, and predicted bones by all methods to groundtruth. Gives more information than the previous vizualisation. You can study a specific subject, as well as run the code for the entire dataset with -dt.
 ```bash
-python3.8 data-processing/Get_optimisation2gt_distances.py -p path/to/dataset -o /path/to/output -F
+python3.9 data-processing/Pickle_boxplot_distances.py -p path/to/dataset -o /path/to/output (-sid AF) (-dt)
 ```
 ## Roadmap
 - [ ] Complete pipeline with 1 subjects from existing dataset

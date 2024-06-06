@@ -491,8 +491,10 @@ def compute_offsets(
     # Ignore outlier points
     mesh_path = os.path.join(os.path.dirname(os.path.dirname(pointcloud)), 'img_0_freev.ply')
     from core.package import PackageMachann
-    body_part_dict = PackageMachann.get_vertex_idx_to_body_part_mapping("./data/smpl_vert_segmentation.json")
+    body_part_dict = PackageMachann.get_vertex_idx_to_body_part_mapping("./data_processing/data/smpl_vert_segmentation.json")
     mesh = trimesh.load(mesh_path)
+    if body_part_dict == False:
+        body_part_dict = PackageMachann.get_vertex_idx_to_body_part_mapping("./data/smpl_vert_segmentation.json")
     assert body_part_dict is not False, print("Body part dict not found")
     query = trimesh.proximity.ProximityQuery(mesh)
     bad_pts_idx = []

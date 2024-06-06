@@ -5,14 +5,18 @@ from core.parse import ParseOriginalMachann
 from core.utils.io import parse_config
 from core.utils.data import DirectoryHandler
 from core.process import ProcessMachann
-
+import os
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Overwrites config arguments')
-    parser.add_argument('--sid', type=str, default='-1')
+    parser.add_argument('-sid', type=str, default='-1')
     parser.add_argument('-F', '--force_recompute', action='store_true')
 
-    config_file = './config.yaml'
+    if 'data_processing' in os.listdir(os.getcwd()):
+        config_file = os.path.join(os.getcwd(), 'data_processing', 'config.yaml')
+    else:
+
+        config_file = './config.yaml'
     config = parse_config(config_file)
 
     args = parser.parse_args()
@@ -40,6 +44,8 @@ if __name__ == '__main__':
         if (args.sid != '-1' and args.sid != sid) or sid in config['special_case_list']:
             if sid in config['special_case_list'] and not (args.sid != '-1' and args.sid != sid):
                 print(f"Skipping {sid} due to special case.")
+            continue
+        if not os.path.isdir(os.path.join(segmented_subject_path, 'ALL')):
             continue
         # process contours
         pbar.set_description(f"Computing contours for {sid}")
