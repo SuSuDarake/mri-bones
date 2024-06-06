@@ -89,12 +89,12 @@ python scripts/launch_osso_skel_smpl.py -p path/to/data -sid all -g None -o path
 
 Run the bone optimization:
 ```shell
-scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_config
+scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization
 ```
 
 Run evaluation on the bone optimization:
 ```shell
-scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_config --eval
+scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization --eval
 ```
 
 Run the split generation and packaging:

@@ -52,7 +52,7 @@ class skeletonFitting(object):
         self._force = force
         self._watch_job = watch_job
         self._skel_layer = SKEL(
-            model_path = f"deps/SKEL/models/skel_models_v1.1",
+            model_path = f"deps/models/skel_models_v1.1",
             gender=self._batch[0].gender, ).to(self._device)
         
         # Check paths

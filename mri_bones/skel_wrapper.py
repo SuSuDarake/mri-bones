@@ -58,8 +58,8 @@ def create_skel_layer(data, output_folder, description, threads, debug, gender, 
                                 batch_size = batch_size,
                                 skel_data_init=None, 
                                 force_recompute=True,
-                                debug=debug,
-                                freevert_mesh=freevert_mesh,)
+                                debug=debug,)
+                                #freevert_mesh=freevert_mesh,)
         skel_layer = skel_fitter.skel
     else:
         print('Loading aligned SKEL sequence to {}'.format(output_folder))
