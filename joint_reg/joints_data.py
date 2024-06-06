@@ -24,7 +24,7 @@ def load_data(input_folder, split, gender):
     skel_model = SKEL(gender)
     
     # Load the split
-    with open(os.path.join(input_folder, '..', 'splits_hit', gender, f'{split}.txt')) as f:
+    with open(os.path.join(input_folder, '../refined_hit_splits', gender, f'{split}.txt')) as f:
         subjects = f.readlines()
     subjects = [x.strip() for x in subjects]
     
@@ -90,6 +90,7 @@ def load_data(input_folder, split, gender):
             dJ_err_index = np.argmax(dJ_err)
             if dJ_errmax > 0.1:
                 print(f"Subject {subj_name} has a joint error of {dJ_errmax*100:.2}cm > 3cm for joint {dJ_err_index}")
+                continue
                 mvs[1][0].static_meshes = [Mesh(v=verts, f=[])]
                 mvs[1][0].dynamic_meshes = spheres + spheres_corr
                 
@@ -121,15 +122,16 @@ def load_data(input_folder, split, gender):
 
     return skin_list, joints_list, dJ_list
 
-def load_joints_dataset(input_folder, name, split):
+def load_joints_dataset(input_folder, name, split, gender):
     
     all_joints = []
     all_skin = []
     all_dJ = []
     
-    for gender in ["female", "male"]:
+    # Moving this loop outside
+    for gender in [gender]:
                    
-        skin, joints, dJ = load_data(input_folder, split, gender)
+        skin, joints, dJ = load_data(os.path.join(input_folder, name), split, gender)
         all_skin += skin
         all_joints += joints
         all_dJ += dJ

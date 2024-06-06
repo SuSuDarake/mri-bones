@@ -167,3 +167,4 @@ data_processing/core/helper/debug_contours/*
 /logs/
 *.png
 *.txt
+packaged_data/*
