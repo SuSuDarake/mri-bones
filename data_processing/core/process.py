@@ -14,11 +14,11 @@ import json
 class ProcessMachann:
     def __init__(self, config):
         self.data_root = config['data_root']
-        self.log_dir = path.join(self.data_root, 'logs')
-        os.makedirs(self.log_dir, exist_ok=True)
-        # add timestamp to log file
-        self.log_file = path.join(self.log_dir, f'log_{time.strftime("%Y-%m-%d_%H-%M-%S")}.log')
-        set_logging(self.log_file)
+        # self.log_dir = path.join(self.data_root, 'logs')
+        # os.makedirs(self.log_dir, exist_ok=True)
+        # # add timestamp to log file
+        # self.log_file = path.join(self.log_dir, f'log_{time.strftime("%Y-%m-%d_%H-%M-%S")}.log')
+        # set_logging(self.log_file)
         print("Scanning ", self.data_root, "for subjects.")
 
     @staticmethod

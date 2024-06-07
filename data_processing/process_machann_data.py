@@ -63,4 +63,4 @@ if __name__ == '__main__':
         #    force_recompute=args.force_recompute
         #)
     print(f"Total subjects processed for contours and pcs: {count}")
-    print(f"Done. See {process_machann.log_file} for details.")
+    # print(f"Done. See {process_machann.log_file} for details.")
