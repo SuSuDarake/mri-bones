@@ -75,6 +75,12 @@ Code to create all the pointcloud in a pc folder, also uses the [config file](./
 ```bash
 python3.9 data_processing/process_machann_data.py (-F) (-sid sid)
 ```
+
+Code that will give a list of the bones outside the SMPL fit, per individual patients. If necessary, the debug option will give a vizualisation during the program execution of the points that are outside the SMPL mesh.
+```bash
+python3.9 data_processing/Check_bones_inside_mesh.py -p path/to/dataset (--debug)
+```
+
 ##### Skeleton fitting
 Run the skeleton fits for one subject:
 ```bash
