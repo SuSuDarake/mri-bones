@@ -36,6 +36,8 @@ from deps.SKEL.skel.skel_model import SKEL
 import open3d as o3d
 import copy
 
+import deps.SKEL.skel.config as skel_config  
+
 def load_geometries(source_path, target_path, source_type='pc', target_type='pc'):
     if source_type == 'pc':
         source = o3d.io.read_point_cloud(source_path)
@@ -427,7 +429,7 @@ class skeletonInference(object):
         import warnings
         
         self._skel_layer = SKEL(
-            model_path = os.path.join(os.getcwd(),"deps/SKEL/models/skel_models_v1.1"),
+            model_path = skel_config.skel_folder, #os.path.join(os.getcwd(),"deps/SKEL/models/skel_models_v1.1"),
             gender=self._gender, ).to(self._device)
         distance_skel_optim = pd.DataFrame(columns = self._optim_config, index = ['mean','max'])
 
@@ -494,7 +496,7 @@ class skeletonInference(object):
         import warnings
         data_struct = []
         self._skel_layer = SKEL(
-            model_path = os.path.join(os.getcwd(),"deps/SKEL/models/skel_models_v1.1"),
+            model_path = skel_config.skel_folder, #os.path.join(os.getcwd(),"deps/SKEL/models/skel_models_v1.1"),
             gender=self._gender, ).to(self._device)
         
         gt_path = os.path.join(self._output_folder, self._gender, self._sequence_id, 'results_optim_JointsDisplacement_Poses_Betas', 'skel_opt_0.npz')

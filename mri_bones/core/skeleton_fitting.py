@@ -31,6 +31,7 @@ from mri_bones.core.optim import optim_func
 from mri_bones.core.fitting_stages import param_pack, get_fitting_stages
 
 from deps.SKEL.skel.skel_model import SKEL, ModelOutput
+import deps.SKEL.skel.config as skel_config
 
 
 # Cached as globs
@@ -52,7 +53,7 @@ class skeletonFitting(object):
         self._force = force
         self._watch_job = watch_job
         self._skel_layer = SKEL(
-            model_path = f"deps/SKEL/models/skel_models_v1.1",
+            model_path =  skel_config.skel_folder, #f"deps/SKEL/models/skel_models_v1.1",
             gender=self._batch[0].gender, ).to(self._device)
         
         # Check paths
