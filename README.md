@@ -79,10 +79,11 @@ If the installation using the requirement file didn't work please refer [to the 
 - Evaluate all the generated skeletons -> Compute_metrics.py
 
 ## Usage
+For every code below, -p is the path where you have a male and female folder that contains all the subjects.
 ##### Pointcloud creation
 Codes to infer segmentations on a new dataset and generate pointclouds. Both code need a modification of  the [config file](./data_processing/config.yaml).
 ```bash
-python3.9 data_processing/inference_nnunet.py (-F) (-sid sid)
+python3.9 data_processing/inference_nnunet.py -p path/to/data (-F) (-sid sid)
 ```
 
 Code to create all the pointcloud in a pc folder, also uses the [config file](./data_processing/config.yaml).
@@ -109,18 +110,18 @@ python scripts/launch_osso_skel_smpl.py -p path/to/data -sid all -g None -o path
 
 Run the bone optimization:
 ```shell
-scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization
+python scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization
 ```
 
 Run evaluation on the bone optimization:
 ```shell
-scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization --eval
+python scripts/launch_skel_to_bone_registration.py -p path_to_data -o output_folder_with skel/osso/opt_output -sid all -g None --batch_size 1 --optim_config optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization --eval
 ```
 
 Run the split generation and packaging:
 
 ```shell
-scripts/package_data_for_mlp.py -p path_to_data -o output_folder_with skel/osso/opt_output --optim_config optim_config
+python scripts/package_data_for_mlp.py -p path_to_data -o output_folder_with skel/osso/opt_output --optim_config optim_config
 ```
 
 Learn a joint regressor from the data:
@@ -130,9 +131,10 @@ python joint_reg/lin_regressor.py -i path/to/data/folder
 
 Lanch inference on test set:
 ```bash
-python3.8 scripts/launch_osso_skel_smpl.py -p path_to_data -sid all -g female/male --new_regressor path_to_regressor_pkl -o out_path --splits_path path_to_splits_folder
+python scripts/launch_osso_skel_smpl.py -p path_to_data -sid all -g female/male --new_regressor path_to_regressor_pkl -o out_path --splits_path path_to_splits_folder
 ```
 
+##### Metric computation
 Compute metrics for predicted skeletons and/or for optimisation configs. The code will work if you specify every proposed option at the same time.
 Metrics for predicted skeletons, where m are the metrics of interest with distance from prediction to groundtruth, and joint_distances from predicted to groundtruth :
 ```bash

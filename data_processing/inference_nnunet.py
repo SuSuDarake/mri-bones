@@ -235,6 +235,7 @@ def make_prediction(path_patient,palette,F,all_folders,bones_folders):
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser()
+    parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument('-F', '--force_recompute', action='store_true')
     parser.add_argument('-sid', type=str, default='-1')
     args = parser.parse_args()
@@ -246,15 +247,18 @@ if __name__=='__main__':
         config_file = './config.yaml'
     config = parse_config(config_file)
 
-    if config['case'] == 'mri_bones':
-        root_path = config['data_root']
-    elif config['case'] == 'mpi':
-        root_path = config['data_root_mpi']
+    # if config['case'] == 'mri_bones':
+    #     root_path = config['data_root']
+    # elif config['case'] == 'mpi':
+    #     root_path = config['data_root_mpi']
 
-    if 'processed' in os.listdir(root_path):
-        data_path = os.path.join(root_path, 'processed', 'segmented')
-    else:
-        data_path = root_path
+    # if 'processed' in os.listdir(root_path):
+    #     data_path = os.path.join(root_path, 'processed', 'segmented')
+    # else:
+    #     data_path = root_path
+
+    data_path = args.dataset_path
+
     model_path = config['nnUNet_results']
     force_recompute = args.force_recompute
     predictor = nnUNetPredictor(
