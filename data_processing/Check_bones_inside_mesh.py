@@ -35,16 +35,12 @@ def get_mesh(path_patient, mesh_name = 'mri_smpl.ply'):
     return mesh, mesh_geom
 
 if __name__ == '__main__':
-<<<<<<< Updated upstream
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--debug", action="store_true", required=False)
     args = parser.parse_args()
     path = args.dataset_path
-=======
-    path = '/media/veracrypt1/Datasets/mri_bones_dataset/mribones_dataset_clean/processed/segmented/'
->>>>>>> Stashed changes
     bones = ['Femur', 'Humerus', 'Radius-Ulna', 'Tibia-Fibula', 'Pelvis']
     with open(os.path.join(path,'outside_bone_patients.txt'), 'w') as file:
         pass
@@ -75,11 +71,6 @@ if __name__ == '__main__':
                     if len(bad_pts_idx)>0 and np.max(bad_distances)>0.03:
                         with open(os.path.join(path,'outside_bone_patients.txt'), 'a') as file:
                             file.write(f'{gender}/{patient} {bone}\n')
-<<<<<<< Updated upstream
                         if args.debug:
                             display_inlier_outlier(pointcloud, good_idx, mesh_path = os.path.join(path_patient, 'mri_smpl.ply'))
         
-=======
-                        # display_inlier_outlier(pointcloud, good_idx, path_mesh)
-        
->>>>>>> Stashed changes
