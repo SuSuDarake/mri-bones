@@ -22,9 +22,9 @@ def load_data(input_folder, split, gender):
     """
     
     skel_model = SKEL(gender)
-    
+    print(input_folder)
     # Load the split
-    with open(os.path.join(input_folder, '../refined_hit_splits', gender, f'{split}.txt')) as f:
+    with open(os.path.join(input_folder, '../splits', gender, f'{split}.txt')) as f:
         subjects = f.readlines()
     subjects = [x.strip() for x in subjects]
     
