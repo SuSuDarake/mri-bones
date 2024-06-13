@@ -246,7 +246,6 @@ class skeletonInference(object):
         return hit_skeleton_path, 
     
     def define_model_paths(self, models_to_test)->None:
-        #print(models_to_test)
         self._models_to_test = {}
         for j in models_to_test:
             self._models_to_test[j] = {}
@@ -408,7 +407,8 @@ class skeletonInference(object):
                 if s2m_max > 100:
                     print()
         all_models = list(self._models_to_test.keys())
-        #all_models.append('hit')
+        if self._hit_skeleton_path is not None:
+            all_models.append('hit')
         for model in all_models:
             combined_pcd_gt = merge_pointclouds_from_paths_forced(list(self._gt_pc_paths.values()))
             if model == 'hit' and self._hit_skeleton_path is not None:
@@ -418,10 +418,6 @@ class skeletonInference(object):
                 self._models_to_test[model]['mesh'] = merge_meshes_from_paths([self._hit_skeleton_path])
             s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = self._models_to_test[model]['mesh'], pcd = combined_pcd_gt, type='p2m', device = self._device)
             self._models_to_test[model]['skel_distances'] = 1000*torch.sqrt(s2m_distance)
-            #if np.max(self._models_to_test[model]['skel_distances'].tolist())>100:
-            #    print()
-        #if np.mean(self._models_to_test['hit']['skel_distances'][0].tolist())<np.mean(self._models_to_test['skel_skin_lin_regressor']['skel_distances'][0].tolist()):
-        #    print()
         return  data_struct
     
     def compute_skel_optim_distance(self,)->None:
