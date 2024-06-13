@@ -81,12 +81,12 @@ If the installation using the requirement file didn't work please refer [to the 
 ## Usage
 For every code below, -p is the path where you have a male and female folder that contains all the subjects.
 ##### Pointcloud creation
-Codes to infer segmentations on a new dataset and generate pointclouds. Both code need a modification of  the [config file](./data_processing/config.yaml).
+Codes to infer segmentations on a new dataset and generate pointclouds.
 ```bash
 python3.9 data_processing/inference_nnunet.py -p path/to/data (-F) (-sid sid)
 ```
 
-Code to create all the pointcloud in a pc folder, also uses the [config file](./data_processing/config.yaml).
+Code to create all the pointcloud in a pc folder.
 ```bash
 python3.9 data_processing/process_machann_data.py -p path/to/data (-F) (-sid sid)
 ```
