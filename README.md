@@ -65,6 +65,19 @@ pip install -r requirements.txt
 ##### Troubleshooting
 If the installation using the requirement file didn't work please refer [to the specific installation instructions](./deps/Readme.md). This project uses multiple dependancies (that should be installed using pip), but who knows!
 
+## Pipeline Overview
+
+- Segment a new dataset -> inference_nnunet.py
+- Generate pointcloud with these segmentation -> process_machann_data.py
+- Sanity check of bone pointclouds to mesh -> Check_bones_inside_mesh.py
+- Fit a skeleton to a subject -> launch_osso_skel_smpl.py
+- Run bone optimization -> launch_skel_to_bone_registration.py
+- Evaluate the bone optimization -> launch_skel_to_bone_registration.py
+- Generate a split and package it -> package_data_for_mlp.py
+- Learn a joint regressor from the data -> lin_regressor.py
+- Infer this joint regressor on the test set -> launch_osso_skel_smpl.py
+- Evaluate all the generated skeletons -> Compute_metrics.py
+
 ## Usage
 ##### Pointcloud creation
 Codes to infer segmentations on a new dataset and generate pointclouds. Both code need a modification of  the [config file](./data_processing/config.yaml).
@@ -119,8 +132,6 @@ Lanch inference on test set:
 ```bash
 python3.8 scripts/launch_osso_skel_smpl.py -p path_to_data -sid all -g female/male --new_regressor path_to_regressor_pkl -o out_path --splits_path path_to_splits_folder
 ```
-
-
 
 Compute metrics for predicted skeletons and/or for optimisation configs. The code will work if you specify every proposed option at the same time.
 Metrics for predicted skeletons, where m are the metrics of interest with distance from prediction to groundtruth, and joint_distances from predicted to groundtruth :
