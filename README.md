@@ -38,6 +38,7 @@ cd aitviewer-skel
 pip install -e .
 cd ..
 cd OSSO
+git clone https://github.com/silviazuffi/gloss_skeleton.git
 pip install -r requirements.txt
 cd ..
 cd mesh
