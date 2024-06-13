@@ -9,6 +9,7 @@ import os
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Overwrites config arguments')
+    parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument('-sid', type=str, default='-1')
     parser.add_argument('-F', '--force_recompute', action='store_true')
 
@@ -21,17 +22,17 @@ if __name__ == '__main__':
 
     args = parser.parse_args()
 
-    parse_machann = ParseOriginalMachann(config)
+    parse_machann = ParseOriginalMachann(args.dataset_path)
     directory_handler = DirectoryHandler()
 
     # create the main output folder path: /processed
-    directory_handler.make_processed_folder(config['data_root'])
+    # directory_handler.make_processed_folder(config['data_root'])
 
     # get all subject paths
-    all_segmented_subject_fps = directory_handler.get_all_segmented_subject_filepaths(config['data_root'])
+    all_segmented_subject_fps = directory_handler.get_all_segmented_subject_filepaths(args.dataset_path)
     with open(config['palette_ply'],'r') as file:
         palette=json.load(file)
-    process_machann = ProcessMachann(config)
+    process_machann = ProcessMachann(args.dataset_path)
 
     # output in folder path: /processed/segmented/gender/sid/BODY_CONTOURS
 

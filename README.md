@@ -88,7 +88,7 @@ python3.9 data_processing/inference_nnunet.py -p path/to/data (-F) (-sid sid)
 
 Code to create all the pointcloud in a pc folder, also uses the [config file](./data_processing/config.yaml).
 ```bash
-python3.9 data_processing/process_machann_data.py (-F) (-sid sid)
+python3.9 data_processing/process_machann_data.py -p path/to/data (-F) (-sid sid)
 ```
 
 Code that will give a list of the bones outside the SMPL fit, per individual patients. If necessary, the debug option will give a vizualisation during the program execution of the points that are outside the SMPL mesh.

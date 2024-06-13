@@ -12,8 +12,8 @@ import time
 
 class ParseOriginalMachann:
     # init
-    def __init__(self, config):
-        self.data_root = config['data_root']
+    def __init__(self, dataset_path):
+        self.data_root = dataset_path
         # self.log_dir = DirectoryHandler.get_log_dir_path(self.data_root)
         # print('Making ', self.log_dir)
         # os.makedirs(self.log_dir, exist_ok=True)

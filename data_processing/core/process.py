@@ -12,8 +12,8 @@ from PIL import Image
 import json
 
 class ProcessMachann:
-    def __init__(self, config):
-        self.data_root = config['data_root']
+    def __init__(self, dataset_path):
+        self.data_root = dataset_path
         # self.log_dir = path.join(self.data_root, 'logs')
         # os.makedirs(self.log_dir, exist_ok=True)
         # # add timestamp to log file
