@@ -15,6 +15,7 @@
 from deps.SKEL.skel.skel_model import SKEL
 from mri_bones.utils.process_geom import get_submesh
 from mri_bones.utils.bones import skel_color_arr_np, skel_joints_name
+import deps.SKEL.skel.config as skel_config
 
 from psbody.mesh import Mesh
 import numpy as np
@@ -22,7 +23,8 @@ import torch
 
 
 for gender in ['male', 'female']:
-    skel_layer = SKEL(model_path = f"deps/SKEL/models/skel_models_v1.1", gender=gender, )
+    skel_layer = SKEL(model_path = skel_config.skel_folder, gender=gender, )
+    #skel_layer = SKEL(model_path = f"deps/SKEL/models/skel_models_v1.1", gender=gender, )
     skel_mesh = Mesh(skel_layer.skel_template_v.cpu().numpy(), skel_layer.skel_f.cpu().numpy())
     faces_idx = np.ones(skel_layer.skel_f.shape[0])
     vertex_to_part = torch.argmax(skel_layer.skel_weights_rigid, dim=1).detach().cpu().numpy()
