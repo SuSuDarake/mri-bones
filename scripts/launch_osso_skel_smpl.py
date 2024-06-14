@@ -55,7 +55,7 @@ def main(dataset_path, sequence_id, output_folder, new_regressor, description, t
             
             full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
-    else:
+    if(args.sequence_id != "all"):
         full_list = [_job(sequence_id=sequence_id, gender=gender),]
         process_batch = list(chunks(full_list, batch_size)) 
         batch_size=1
