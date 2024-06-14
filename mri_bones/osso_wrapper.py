@@ -63,7 +63,7 @@ def run_osso_proc(smpl_mesh_path, output_folder, description, threads, debug, ge
         if('FREE_V' in  os.environ):
             infer_skeleton(star_pkl_path, skel_mesh_lying_path, skel_pkl_lying_path, star_mesh_lying_path, gender, display=display, verbose=verbose, per_parts=True, freevert_path=freevert_path)
         else:
-            infer_skeleton(star_pkl_path, skel_mesh_lying_path, skel_pkl_lying_path, star_mesh_lying_path, gender, display=display, verbose=verbose, per_parts=True, freevert_path=freevert_path)
+            infer_skeleton(star_pkl_path, skel_mesh_lying_path, skel_pkl_lying_path, star_mesh_lying_path, gender, display=display, verbose=verbose, per_parts=True)
 
         logging.info(f'Inferred skeleton mesh saved as {skel_mesh_lying_path}.')
     else:

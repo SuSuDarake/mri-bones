@@ -1,7 +1,7 @@
 # config file for arguments
 # ----------------------------------------------
-data_root: /home/lchallie/Documents/Datasets/mounted_mri_bones/
-log_file: /home/lchallie/Documents/Datasets/mounted_mri_bones/log.txt
+# data_root: /media/veracrypt1/Datasets/mri_bones_dataset/mribones_dataset_clean
+# log_file: /media/veracrypt1/Datasets/mri_bones_dataset/mribones_dataset_clean/processed/segmented/log.txt
 nnUNet_results: ./data_processing/data/
 palette_ply: ./data_processing/data/palette_ply.json
 palette_color: ./data_processing/data/palette.json

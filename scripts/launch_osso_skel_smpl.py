@@ -67,7 +67,6 @@ def main(dataset_path, sequence_id, output_folder, new_regressor, description, t
         start_id = list_of_all_ids.index(start_from)
     else:
         start_id = 0
-    
     #-------------------------------------------------------------------------------------------
     # Run the first sequential job: skeleton inference from surface registrations   
     for job in full_list[start_id:]:

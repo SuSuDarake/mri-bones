@@ -878,7 +878,7 @@ def generate_pcs(subject_path, palette, display=False, label=False, with_offsets
     offset_resolution, offset_center=None,None
 
     # for i,seg in enumerate(['BODY_CONTOUR', 'AT', 'LT']):
-    for i, seg in enumerate(['BODY_CONTOUR', 'AT','LT','VAT','Lung','Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula','Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']):
+    for i, seg in enumerate(['BODY_CONTOUR','Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']):
         if with_offsets and seg in ['BODY_CONTOUR','Femur', 'Humerus', 'Pelvis','Radius-Ulna','Teeth','Tibia-Fibula','Femur_CONTOUR','Humerus_CONTOUR','Pelvis_CONTOUR','Radius-Ulna_CONTOUR','Teeth_CONTOUR','Tibia-Fibula_CONTOUR']:
             pc_path = os.path.join(pc_folder, f'{seg}_pc_corrected.ply')
         else:

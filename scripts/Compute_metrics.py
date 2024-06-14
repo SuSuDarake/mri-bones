@@ -60,6 +60,11 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
             continue
         sequence_id_, gender_ = job.sequence_id, job.gender
         
+        if gender_ == 'female':
+            models_to_test = ['osso', 'skel', 'skel_dj_female_lin_regressor']
+        else:
+            models_to_test = ['osso', 'skel', 'skel_dj_male_lin_regressor']
+        
         print()
         print(f"Processing {sequence_id_} from gender: {gender_} out of path {dataset_path}")
         print()
@@ -74,7 +79,7 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
                 continue
             if (metric == 'distance' or metric == 'joint_distance') and sequence_id_ not in test_set:
                 continue
-
+		
             if metric == 'distance' or metric == 'joint_distance':
                 skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config, hit_path = hit_path, models_to_test = models_to_test)
             else:
@@ -85,6 +90,10 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
     # Parse for each gender
     data = {'male': [], 'female': []}
     for gender in ['female', 'male']:
+        if gender == 'female':
+            models_to_test = ['osso', 'skel', 'skel_dj_female_lin_regressor']
+        else:
+            models_to_test = ['osso', 'skel', 'skel_dj_male_lin_regressor']
         list_of_sids = sorted(os.listdir(os.path.join(dataset_path, gender)))
         # Initialize metrics
         
@@ -371,6 +380,10 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
     def get_data_s2m(gender, metric, model):
         data=[]
         mean_list = []
+        if gender == 'female':
+            model = 'skel_dj_female_lin_regressor'
+        else:
+            model = 'skel_dj_male_lin_regressor'
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
             if not os.path.isdir(os.path.join(output_folder, gender, patient)):
                  continue
@@ -558,10 +571,10 @@ if __name__ == "__main__":
     with open(os.path.join('data_processing','data','blacklist.txt'),'r') as file:
         exclude = file.read()
         exclude = exclude.split('\n')
-    with open(os.path.join('joint_reg','data','v2','splits_hit','male', 'test.txt'),'r') as file:
+    with open(os.path.join('joint_reg','data','v2','splits','male', 'test.txt'),'r') as file:
         test_set = file.read()
         test_set = test_set.split('\n')
-    with open(os.path.join('joint_reg','data','v2','splits_hit', 'female', 'test.txt'),'r') as file:
+    with open(os.path.join('joint_reg','data','v2','splits', 'female', 'test.txt'),'r') as file:
         test_set.extend(file.read().split('\n'))
     # Store the name of the dataframe columns of interest
     metric_name = {'distance':['mean', 'max', 'std', 'median'], 'skel_optim_distance':['mean','max'], 'joint_distance':['Distance']}
@@ -573,7 +586,7 @@ if __name__ == "__main__":
         metrics_list[i]= metric_name[i]
     del args.metrics #Remove useless metrics now that the variable is assigned in a dictionnary
     # DO NOT PUT HIT IN LIST OF MODELS TO TEST, only specify the HIT data path in script call
-    models_to_test = ['osso', 'skel', 'skel_skin_lin_regressor',  ] # 'refined_data' Regular models to test with the name of the folder in which they can be found for the distance metric
+    models_to_test = ['osso', 'skel', 'skel_skin_lin_regressor'] #['osso', 'skel', 'skel_skin_lin_regressor',  ] # 'refined_data' Regular models to test with the name of the folder in which they can be found for the distance metric
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
@@ -584,9 +597,7 @@ if __name__ == "__main__":
     for key in metrics_list.keys():
         if key == 'distance' or key == 'joint_distance':
             for metric in metrics_list[key]:
-                
-                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, test_set=test_set, 
-                                  models_to_test=models_to_test, device=device, metric=metric, key=key)
+                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, test_set=test_set, models_to_test=models_to_test, device=device, metric=metric, key=key)
         elif key ==  'skel_optim_distance':
             for metric in metrics_list[key]:
                 generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder,  exclude=exclude, device=device, metric=metric, key=key)

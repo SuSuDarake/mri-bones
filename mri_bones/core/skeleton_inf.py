@@ -81,7 +81,7 @@ class skeletonInference(object):
         self.SKEL_BONE_SEG = PRECOMPUTED_SKEL_BONE_MASKS[self._gender]
         
         # Set paths
-        assert os.path.exists(os.path.join(dataset_path, gender, sequence_id))
+        assert os.path.exists(os.path.join(dataset_path, gender, sequence_id)), f"ensure path is okay: {os.path.join(dataset_path, gender, sequence_id)}"
         self._osso_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "osso")
         self._skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel")
         if(new_regressor_path is not None):
@@ -256,6 +256,7 @@ class skeletonInference(object):
                         self._models_to_test[j]['path'] = os.path.join(self._output_folder, self._gender, self._sequence_id, dir_n)
             self._models_to_test[j]['bone_distances'] = {}
             self._models_to_test[j]['skel_distances'] = {}
+            
         
 
 
@@ -406,7 +407,8 @@ class skeletonInference(object):
                 if s2m_max > 100:
                     print()
         all_models = list(self._models_to_test.keys())
-        all_models.append('hit')
+        if self._hit_skeleton_path is not None:
+            all_models.append('hit')
         for model in all_models:
             combined_pcd_gt = merge_pointclouds_from_paths_forced(list(self._gt_pc_paths.values()))
             if model == 'hit' and self._hit_skeleton_path is not None:
@@ -416,10 +418,6 @@ class skeletonInference(object):
                 self._models_to_test[model]['mesh'] = merge_meshes_from_paths([self._hit_skeleton_path])
             s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = self._models_to_test[model]['mesh'], pcd = combined_pcd_gt, type='p2m', device = self._device)
             self._models_to_test[model]['skel_distances'] = 1000*torch.sqrt(s2m_distance)
-            if np.max(self._models_to_test[model]['skel_distances'].tolist())>100:
-                print()
-        if np.mean(self._models_to_test['hit']['skel_distances'][0].tolist())<np.mean(self._models_to_test['skel_skin_lin_regressor']['skel_distances'][0].tolist()):
-            print()
         return  data_struct
     
     def compute_skel_optim_distance(self,)->None:
@@ -494,7 +492,7 @@ class skeletonInference(object):
         import warnings
         data_struct = []
         self._skel_layer = SKEL(
-            model_path = os.path.join(os.getcwd(),"deps/SKEL/models/skel_models_v1.1"),
+            # model_path = os.path.join(os.getcwd(),"deps/SKEL/models/skel_models_v1.1"),
             gender=self._gender, ).to(self._device)
         
         gt_path = os.path.join(self._output_folder, self._gender, self._sequence_id, 'results_optim_JointsDisplacement_Poses_Betas', 'skel_opt_0.npz')

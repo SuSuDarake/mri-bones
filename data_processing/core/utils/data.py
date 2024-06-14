@@ -1,5 +1,6 @@
 import numpy as np
 from typing import Tuple
+import os
 from os import makedirs
 from os import path
 from glob import glob
@@ -39,7 +40,10 @@ class DirectoryHandler:
 
     @staticmethod
     def get_all_segmented_subject_filepaths(data_root: str) -> [str]:
-        return glob(path.join(data_root, 'processed', 'segmented', '**', '*'))
+        if 'processed' in os.listdir(data_root):
+            return glob(path.join(data_root, 'processed', 'segmented', '**', '*'))
+        else:
+            return glob(path.join(data_root, '**', '*'))
 
     @staticmethod
     def get_all_nnunet_subject_filepaths(data_root: str) -> [str]:

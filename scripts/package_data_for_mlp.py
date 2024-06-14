@@ -134,7 +134,7 @@ def main(purpose, dataset_path, output_folder, optim_config, description, thread
             #-------------------------------------------------------------------------------------------
             # Generate splits
             # Open black list
-            black_list = open("data/blacklist.txt", "r").read().split("\n")
+            black_list = open("data_processing/data/blacklist.txt", "r").read().split("\n")
             # Parse out the comments
             black_list = [elem for elem in black_list if "#" not in elem and len(elem)!= 0]
             """
@@ -175,7 +175,7 @@ def main(purpose, dataset_path, output_folder, optim_config, description, thread
         path_to_hit_splits = "./packaged_data/splits_hit"
         # Generate splits
         # Open black list
-        black_list = open("data/blacklist.txt", "r").read().split("\n")
+        black_list = open("data_processing/data/blacklist.txt", "r").read().split("\n")
         # Parse out the comments
         black_list = [elem for elem in black_list if "#" not in elem and len(elem)!= 0]
         
