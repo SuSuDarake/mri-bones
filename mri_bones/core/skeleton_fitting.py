@@ -246,6 +246,12 @@ class skeletonFitting(object):
                 file_name = os.path.join(self.get_optim_results_out_dir(batch_idx=i), 'diff_skel_0_skel_opt.npz')
                 np.savez(file_name, **diff_dict)   
                 print(f"file saved at {file_name}")
+                file_name = os.path.join(self.get_optim_results_out_dir(batch_idx=i), 'diff_skel_0_skel_opt.json')
+                with open(file_name, 'w') as fp:
+                    # Ksonize the dict
+                    diff_dict_json = dict(zip(diff_dict.keys(), [v.tolist() for v in diff_dict.values()]))
+                    json.dump(diff_dict_json, fp, indent=4)
+                print(f"JSON file saved at {file_name}")
                 
                 # Generate meshes
                 import trimesh 
