@@ -187,7 +187,7 @@ class skeletonFitting(object):
     def eval_optim(self,):
         # Read results
         key = 'skel_opt'
-        batch_results_path = [self.get_optim_results_out_path_list(key=key, id=i)[0] for i in range(self._batch_size)]
+        batch_results_path = [self.get_optim_results_out_path_list(key=key, id=i)[0] for i in range(self._batch_size)]        
         for file in batch_results_path:
             skel_opt_result = dict(np.load(file, allow_pickle=True))
             # prepare non-optimzable/init skel params/ joint distances
@@ -228,18 +228,43 @@ class skeletonFitting(object):
                                                 poses_type='skel', 
                                                 skelmesh=True)
             # Loop over parameters
+            diff_dict = {}
             for (key, value), (_, value_0) in zip(asdict(skel_opt).items(), asdict(skel_opt_0).items()):
                 if(value is not None):
                     print(f" {key}_diff: {(value - value_0).detach().cpu().numpy()}")
-                
-            mv = MeshViewer()
-            MeshViewer.render_live_viewer(mv, output=output, skel_layer=self._skel_layer, watch_job=self._watch_job, gt_bones_batch_dict=gt_bones_batch_list, output_0=output_0)        
-            print("Showing final result")
-            mv.close_viewer()
+                    diff_dict[key] = (value - value_0).detach().cpu().numpy()
+                  
+            if('DEBUG' in os.environ):  
+                mv = MeshViewer()
+                MeshViewer.render_live_viewer(mv, output=output, skel_layer=self._skel_layer, watch_job=self._watch_job, gt_bones_batch_dict=gt_bones_batch_list, output_0=output_0)        
+                print("Showing final result")
+                mv.close_viewer()
             
-            # Compute distances
+            #=======================================================
+            # Save dict and meshes
+            for i in range(self._batch_size):
+                file_name = os.path.join(self.get_optim_results_out_dir(batch_idx=i), 'diff_skel_0_skel_opt.npz')
+                np.savez(file_name, **diff_dict)   
+                print(f"file saved at {file_name}")
                 
-
+                # Generate meshes
+                import trimesh 
+                from psbody.mesh import Mesh
+                from mri_bones.utils.process_geom import get_submesh
+                
+                output_folder = self.get_optim_results_meshes_out_dir(batch_idx=i)
+                os.makedirs(output_folder, exist_ok=True)
+                skel_mesh = Mesh(output['skel_verts'][0].cpu().numpy(), self._skel_layer.skel_f.cpu().numpy())
+                vertex_to_part = torch.argmax(self._skel_layer.skel_weights_rigid, dim=1).detach().cpu().numpy()
+                for bone, idx in zip(['pelvis', "femur_r", "femur_l", "tibia_r", "tibia_l", "humerus_l", "humerus_r", "radius_r", "radius_l", "ulna_r", "ulna_l"], 
+                        [0,1,6,2,7,15,20,17,22,16,21]):
+                    idx = np.where(vertex_to_part==idx)[0]
+                    new_verts, new_faces, bool_faces, vertex_ids = get_submesh(skel_mesh.v, skel_mesh.f, verts_retained=idx)
+                    submesh = trimesh.Trimesh(vertices=new_verts, faces=new_faces, process=False, maintain_order=True)
+                    submesh.export(os.path.join(output_folder, f'{bone}.ply'))
+                    print(f"Saved per part mesh for {bone} in {os.path.join(output_folder, f'{bone}.ply')}")
+        
+        
             print()
         
         
@@ -312,7 +337,10 @@ class skeletonFitting(object):
         return [os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", f"results_{self._optim_type}") for batch_idx in range(self._batch_size)]
     
     def get_optim_results_out_dir(self,batch_idx)-> str:
-        return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", f"results_{self._optim_type}") 
+        return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", f"results_{self._optim_type}")
+    
+    def get_optim_results_meshes_out_dir(self,batch_idx)-> str:
+        return os.path.join(self._output_folder, self._batch[batch_idx].gender, f"{self._batch[batch_idx].sequence_id}", f"results_{self._optim_type}", "meshes") 
     
     
     def get_log_path(self,)-> str:
