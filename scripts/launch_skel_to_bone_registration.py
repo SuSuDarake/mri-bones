@@ -82,8 +82,11 @@ def main(dataset_path, sequence_id, output_folder, optim_config, description, th
         print(f"Running batch {batch}")
         print()
         # Run wrapper for batch optim
-        per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device, log, eval, force)
-            
+        try:
+            per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device, log, eval, force)
+        except Exception as e:
+            print(e)
+            continue        
             
             
     # CLose log
