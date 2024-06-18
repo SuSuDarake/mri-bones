@@ -93,6 +93,11 @@ class skeletonInference(object):
             self._new_skel_out_path = self._skel_out_path
         
         self._results_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "results")  
+        self._results_out_path_simple = os.path.join(output_folder, gender, f"{sequence_id}", "results_simple")
+        self._metrics_path = os.path.join(output_folder, "metrics")
+        os.makedirs(self._metrics_path, exist_ok=True)
+        self._metrics_path_distances = os.path.join(self._metrics_path, "distances")
+        os.makedirs(self._metrics_path_distances, exist_ok=True)
         self._log_path = os.path.join(output_folder, 'log.txt')
             
         # Manage folders
@@ -250,8 +255,13 @@ class skeletonInference(object):
     def define_model_paths(self, models_to_test)->None:
         self._models_to_test = {}
         for j in models_to_test:
+            if(j=='skel+gt'):
+                j_path = f"results_{self._optim_config[0]}/meshes" 
+            else:
+                j_path = j
+                
             self._models_to_test[j] = {}
-            self._models_to_test[j]['path'] = os.path.join(self._output_folder, self._gender, self._sequence_id, j)
+            self._models_to_test[j]['path'] = os.path.join(self._output_folder, self._gender, self._sequence_id, j_path)
             if not os.path.isdir(self._models_to_test[j]['path']):
                 for dir_n in os.listdir(os.path.join(self._output_folder, self._gender, self._sequence_id)):
                     if j in dir_n:
@@ -308,6 +318,53 @@ class skeletonInference(object):
                 print(f"{type} metric is not recognized!")
                 exit(1)
         
+    
+    def compute_metrics_simple(self, optim_config: str, F: bool=False, ):
+        self._optim_config = optim_config
+        
+        if self._gt_pc_paths=={}:
+            self.load_gt_pcs()
+        
+        # Define models to be tested
+        self.define_model_paths(['skel', 'osso', 'skel+gt'])
+        
+        # Either check or force
+        # An empty list is not a truthy object
+        os.makedirs(self._results_out_path_simple, exist_ok=True)
+        if(not os.listdir(self._results_out_path_simple) or F):
+            data_struct = self.compute_metrics_distance_simple() 
+            pickle_path = os.path.join(self._results_out_path_simple, f"metrics_cache.pickle")
+
+            with open(pickle_path,'wb') as handle:
+                pickle.dump(data_struct, handle, protocol=pickle.HIGHEST_PROTOCOL) 
+        else:
+            print("Result already cached!")
+            with open(os.path.join(self._results_out_path_simple, f"metrics_cache.pickle"),'rb') as handle:
+                data_struct = pickle.load(handle)
+        # Do plots
+        import seaborn as sns
+        sns.set_theme(style="darkgrid")
+        df = pd.DataFrame(data_struct)
+        plt.ioff()
+        sns.boxplot(x="bone", y="s2m",
+            hue="model", palette=["r", "g", "b"],
+            data=df.explode('s2m'),
+            showfliers=False)
+        # Add a title
+        plt.title(f"Distances to GT for multiple skeleton methods for {self._sequence_id}")
+        plt.ylabel("Distance to ground truth in (mm)")
+        plt.xlabel('Bones')
+        #plt.xticks(rotation=90)
+        plt.savefig(os.path.join(self._results_out_path_simple, f"comparison_to_gt.pdf"), format="pdf", bbox_inches="tight")
+        print(f"File saved as {os.path.join(self._results_out_path_simple, 'comparison_to_gt.pdf')}")
+        # Gather all the PDFs in the same folder
+        plt.savefig(os.path.join(self._metrics_path_distances, f"comparison_to_gt_{self._sequence_id}.pdf"), format="pdf", bbox_inches="tight")
+        print(f"File saved in {self._metrics_path_distances}")
+        plt.close()
+
+                        
+        return data_struct, os.path.join(self._results_out_path_simple, 'comparison_to_gt.pdf')
+    
     def dispatch_data_struct(self,):
         return
 
@@ -420,6 +477,60 @@ class skeletonInference(object):
                 self._models_to_test[model]['mesh'] = merge_meshes_from_paths([self._hit_skeleton_path])
             s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = self._models_to_test[model]['mesh'], pcd = combined_pcd_gt, type='p2m', device = self._device)
             self._models_to_test[model]['skel_distances'] = 1000*torch.sqrt(s2m_distance)
+        return  data_struct
+    
+    
+    def compute_metrics_distance_simple(self,)-> None:
+        data_struct = []
+        # Launch comparison in point to mesh distances
+        for bone in colour_bones:
+            combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]])
+            self.gt_pcd[bone]=combined_pcd_gt.points
+            print(f"Computing distances for bone {bone}")
+            for model in self._models_to_test.keys():
+                if bone not in self._models_to_test[model]['bone_distances'].keys():
+                    self._models_to_test[model]['bone_distances'][bone]=[]
+                
+                if model == 'osso':
+                    bone_path = [os.path.join(self._models_to_test[model]['path'], "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone]]
+                elif model == 'hit':
+                    continue
+                elif model == 'skel+gt':
+                    bone_path = [os.path.join(self._models_to_test[model]['path'], f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
+                else: # skel
+                    bone_path = [os.path.join(self._models_to_test[model]['path'], f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
+                
+                # Model mesh
+                combined_mesh = merge_meshes_from_paths(bone_path)
+                
+                if bone == 'Pelvis' and model != 'osso' and False:
+                    new_verts, new_faces, _, _ = get_submesh(verts = combined_mesh.vertices, 
+                                                             faces = combined_mesh.faces, 
+                                                             verts_retained = self.SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu'))
+                    combined_mesh = rudim_mesh(vertices = new_verts, faces = torch.Tensor(new_faces))
+                    # combined_mesh = rudim_mesh(vertices = combined_mesh.vertices[self.SKEL_BONE_SEG['Pelvis']['mask_v'].to('cpu')], faces = combined_mesh.faces[self.SKEL_BONE_SEG['Pelvis']['mask_f'].to('cpu')])
+                    print()
+                    
+                # Launch comparisons (in distance)     
+                if 'mesh' not in self._models_to_test[model]:
+                    self._models_to_test[model]['mesh'] = combined_mesh
+                else:
+                    new_trimesh = merge_meshes([self._models_to_test[model]['mesh'].to_trimesh(), combined_mesh.to_trimesh()])
+                    self._models_to_test[model]['mesh'] = rudim_mesh(vertices = torch.Tensor(new_trimesh.vertices), faces = torch.Tensor(new_trimesh.faces))
+                s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='p2m', device=self._device)
+                
+                self._models_to_test[model]['bone_distances'][bone].extend((1000*torch.sqrt(s2m_distance)).tolist())
+                
+                s2m_mean, s2m_max, s2m_std, s2m_median = torch.sqrt(s2m_distance).mean().item(), torch.sqrt(s2m_distance).max().item(), torch.sqrt(s2m_distance).std().item(), torch.sqrt(s2m_distance).median().item()
+                data_struct.append({
+                    'bone': bone,
+                    'model': model,
+                    "s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "s2m_std": s2m_std*1000., "s2m_median": s2m_median*1000., 's2m': torch.sqrt(s2m_distance).cpu().numpy() *1000.
+                    })
+                if s2m_max > 100:
+                    print()
+                
+        all_models = list(self._models_to_test.keys())
         return  data_struct
     
     def compute_skel_optim_distance(self,)->None:
