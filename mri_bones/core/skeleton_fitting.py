@@ -260,7 +260,13 @@ class skeletonFitting(object):
                 
                 output_folder = self.get_optim_results_meshes_out_dir(batch_idx=i)
                 os.makedirs(output_folder, exist_ok=True)
+
                 skel_mesh = Mesh(output['skel_verts'][0].cpu().numpy(), self._skel_layer.skel_f.cpu().numpy())
+                skel_mesh.write_ply(os.path.join(output_folder, f'skel_fit.ply'))
+
+                skin_mesh = Mesh(output['skin_verts'][0].cpu().numpy(), self._skel_layer.skin_f.cpu().numpy())
+                skin_mesh.write_ply(os.path.join(output_folder, f'skin_fit.ply'))
+
                 vertex_to_part = torch.argmax(self._skel_layer.skel_weights_rigid, dim=1).detach().cpu().numpy()
                 for bone, idx in zip(['pelvis', "femur_r", "femur_l", "tibia_r", "tibia_l", "humerus_l", "humerus_r", "radius_r", "radius_l", "ulna_r", "ulna_l"], 
                         [0,1,6,2,7,15,20,17,22,16,21]):
