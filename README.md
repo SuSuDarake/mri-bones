@@ -150,6 +150,13 @@ Metrics for the distance between the various SKEL fits and groudtruth, where you
 ```bash
 python3.9 scripts/Compute_metrics.py -p path/to/dataset -g None -sid all -o /path/to/output -F -oc results_optim_JointsDisplacement results_optim_JointsDisplacement_Poses_Betas_hierarchical results_optim_JointsDisplacement_Poses_Betas -m skel_optim_distance
 ```
+
+Compute alternative metrics with the addition of the optimized bones as a model, for example for the *optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization* optimization scheme:
+```bash
+python 3.9scripts/compute_skel_metrics.py -p .PATH_TO_DATASET -g None -sid all -o path_yo_output_folder -F -oc optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization
+```
+
+
 ##### Data vizualisation
 Generate a PDF file with all the meshes and pointclouds from groundtruth, SMPL/freevert fit, and skel fits as well as distances between all of these and the groundtruth.
 ```bash
