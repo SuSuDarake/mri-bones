@@ -24,7 +24,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 from mri_bones.utils.bones import *
-from mri_bones.utils.process_geom import merge_meshes, get_submesh, compare_bone_mesh_to_pcd, rudim_mesh, rudim_pointcloud, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
+from mri_bones.utils.process_geom import merge_meshes, get_submesh, compare_bone_pcd_to_pcd_rudim, compare_bone_mesh_to_pcd, rudim_mesh, rudim_pointcloud, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, PRECOMPUTED_SKEL_BONE_MASKS
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel
@@ -94,7 +94,9 @@ class skeletonInference(object):
         
         self._results_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "results")  
         self._results_out_path_simple = os.path.join(output_folder, gender, f"{sequence_id}", "results_simple")
+        self._data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, 'pc')
         self._metrics_path = os.path.join(output_folder, "metrics")
+        
         os.makedirs(self._metrics_path, exist_ok=True)
         self._metrics_path_distances = os.path.join(self._metrics_path, "distances")
         os.makedirs(self._metrics_path_distances, exist_ok=True)
@@ -321,26 +323,45 @@ class skeletonInference(object):
     
     def compute_metrics_simple(self, optim_config: str, F: bool=False, ):
         self._optim_config = optim_config
-        
+        self._results_skin_path = os.path.join(self._output_folder, self._gender, f"{self._sequence_id}", f"results_{self._optim_config[0]}", "meshes")
         if self._gt_pc_paths=={}:
             self.load_gt_pcs()
         
         # Define models to be tested
-        self.define_model_paths(['skel', 'osso', 'skel+gt'])
+        self.define_model_paths(['osso', 'skel', 'skel+gt'])
         
         # Either check or force
         # An empty list is not a truthy object
         os.makedirs(self._results_out_path_simple, exist_ok=True)
         if(not os.listdir(self._results_out_path_simple) or F):
             data_struct = self.compute_metrics_distance_simple() 
+            # compute skin to surface distance
+            skin_mesh = merge_meshes_from_paths([os.path.join(self._results_skin_path, 'skin_fit.ply')])
+            skin_point_cloud = merge_pointclouds_from_paths([os.path.join(self._data_path, "BODY_CONTOUR_pc_corrected.ply")])
+            smpl_mesh = merge_meshes_from_paths([os.path.join(self._data_path, "../mri_smpl.ply")])
+            #Don't mind the name it's an opaque function, just an unfortunate name
+            s2m_distance_skel_skin, _,_,_ = compare_bone_mesh_to_pcd(mesh=skin_mesh, pcd=skin_point_cloud, type='p2m', device=self._device)
+            s2m_distance_smpl_skin, _,_,_ = compare_bone_mesh_to_pcd(mesh=smpl_mesh, pcd=skin_point_cloud, type='p2m', device=self._device)
+            #s2m_distance_smpl_skel, _,_,_ = compare_bone_pcd_to_pcd_rudim(vertices=smpl_mesh.vertices, points=skin_point_cloud.points, device=self._device)
+            
+            data_struct_skin = {
+                'skel to skin': list(1000. * torch.sqrt(s2m_distance_skel_skin).cpu().numpy()),
+                'smpl to skin': list(1000. * torch.sqrt(s2m_distance_smpl_skin).cpu().numpy()),
+                #'smpl to skel': list(s2m_distance_smpl_skel.cpu().numpy())
+            }
             pickle_path = os.path.join(self._results_out_path_simple, f"metrics_cache.pickle")
+            skin_pickle_path = os.path.join(self._results_out_path_simple, f"skin_metrics_cache.pickle")
 
             with open(pickle_path,'wb') as handle:
                 pickle.dump(data_struct, handle, protocol=pickle.HIGHEST_PROTOCOL) 
+            with open(skin_pickle_path,'wb') as handle:
+                pickle.dump(data_struct_skin, handle, protocol=pickle.HIGHEST_PROTOCOL) 
         else:
             print("Result already cached!")
             with open(os.path.join(self._results_out_path_simple, f"metrics_cache.pickle"),'rb') as handle:
                 data_struct = pickle.load(handle)
+            with open(os.path.join(self._results_out_path_simple, f"skin_metrics_cache.pickle"),'rb') as handle:
+                data_struct_skin = pickle.load(handle)
         # Do plots
         import seaborn as sns
         sns.set_theme(style="darkgrid")
@@ -349,9 +370,9 @@ class skeletonInference(object):
         sns.boxplot(x="bone", y="s2m",
             hue="model", palette=["r", "g", "b"],
             data=df.explode('s2m'),
-            showfliers=False)
+            showfliers=True)
         # Add a title
-        plt.title(f"Distances to GT for multiple skeleton methods for {self._sequence_id}")
+        plt.title(f"Distances from baselines to GT for multiple skeleton methods for {self._sequence_id}")
         plt.ylabel("Distance to ground truth in (mm)")
         plt.xlabel('Bones')
         #plt.xticks(rotation=90)
@@ -361,9 +382,28 @@ class skeletonInference(object):
         plt.savefig(os.path.join(self._metrics_path_distances, f"comparison_to_gt_{self._sequence_id}.pdf"), format="pdf", bbox_inches="tight")
         print(f"File saved in {self._metrics_path_distances}")
         plt.close()
+        #================================================
+        import seaborn as sns
+        sns.set_theme(style="darkgrid")
+        df = pd.DataFrame(data_struct_skin)
+        plt.ioff()
+        sns.boxplot(width = 0.2,
+            data=df,
+            showfliers=False)
+        # Add a title
+        plt.title(f"Distances from skin surfaces to GT skin for {self._sequence_id}")
+        plt.ylabel("Distance to ground truth in (mm)")
+        plt.xlabel('Baselines')
+        #plt.xticks(rotation=90)
+        plt.savefig(os.path.join(self._results_out_path_simple, f"skin_comparison_to_gt.pdf"), format="pdf", bbox_inches="tight")
+        print(f"File saved as {os.path.join(self._results_out_path_simple, 'comparison_to_gt.pdf')}")
+        # Gather all the PDFs in the same folder
+        plt.savefig(os.path.join(self._metrics_path_distances, f"skin_comparison_to_gt_{self._sequence_id}.pdf"), format="pdf", bbox_inches="tight")
+        print(f"File saved in {self._metrics_path_distances}")
+        plt.close()
 
                         
-        return data_struct, os.path.join(self._results_out_path_simple, 'comparison_to_gt.pdf')
+        return data_struct, os.path.join(self._results_out_path_simple, 'comparison_to_gt.pdf'), os.path.join(self._results_out_path_simple, 'skin_comparison_to_gt.pdf')
     
     def dispatch_data_struct(self,):
         return
@@ -503,6 +543,7 @@ class skeletonInference(object):
                 # Model mesh
                 combined_mesh = merge_meshes_from_paths(bone_path)
                 
+                # Keep things fair, with sacral for all
                 if bone == 'Pelvis' and model != 'osso' and False:
                     new_verts, new_faces, _, _ = get_submesh(verts = combined_mesh.vertices, 
                                                              faces = combined_mesh.faces, 

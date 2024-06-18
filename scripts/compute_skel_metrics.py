@@ -61,6 +61,10 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         'male': [],
         'female': []
     }
+    skin_pdf_list = {
+        'male': [],
+        'female': []
+    }
     for job in full_list:
         if job.sequence_id not in os.listdir(os.path.join(output_folder,job.gender)):
             continue
@@ -76,22 +80,38 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         print()
         skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel=False, device = device,)
         # Compute metrics
-        ds, pdf_path = skel_inf.compute_metrics_simple(F=force_recompute, optim_config = optim_config,)
+        ds, pdf_path, skin_pdf_path = skel_inf.compute_metrics_simple(F=force_recompute, optim_config = optim_config,)
         full_ds[job.gender].append(ds)
         pdf_list[job.gender].append(pdf_path)
+        skin_pdf_list[job.gender].append(skin_pdf_path)
         
     print()
     # Export all pdfs to same
     from pypdf import PdfMerger
-    merger = PdfMerger()
     # Gather all pdfs
     for gender in ['female', 'male']:
-        pdfs = pdf_list[gender]
+        # Order using mean distance (manual)
+        order_list = np.argsort([elem[2]['s2m_mean']+elem[5]['s2m_mean']+elem[8]['s2m_mean']+elem[11]['s2m_mean']+elem[14]['s2m_mean'] for elem in full_ds[gender]])
+        merger = PdfMerger()
+        pdfs = np.array(pdf_list[gender])[order_list]
+
         for pdf in pdfs:
             merger.append(pdf)
 
         merger.write(os.path.join(output_folder, "metrics", f"comparison_{gender}.pdf"))
-    merger.close()
+        merger.close()
+        
+    # Gather all skin pdfs
+    for gender in ['female', 'male']:
+        # Order using mean distance (manual)
+        merger = PdfMerger()
+        pdfs = np.array(skin_pdf_list[gender])
+
+        for pdf in pdfs:
+            merger.append(pdf)
+
+        merger.write(os.path.join(output_folder, "metrics", f"skin_comparison_{gender}.pdf"))
+        merger.close()
     # Export aggreaate boxplot
     for gender in ['female', 'male']:
         full_ds_flat = [subelem for elem in full_ds[gender] for subelem in elem]
@@ -105,7 +125,7 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
             data=df.explode('s2m'),
             showfliers=False)
         # Add a title
-        plt.title(f"Distances to GT for multiple skeleton methods for the eintire datset for gender: {gender}")
+        plt.title(f"Distances from baselines to GT for the entire dataset for gender: {gender}")
         plt.ylabel("Distance to ground truth in (mm)")
         plt.xlabel('Bones')
         plt.savefig(os.path.join(output_folder, "metrics", f"comparison_to_gt_for_{gender}_NEW.pdf"), format="pdf", bbox_inches="tight")

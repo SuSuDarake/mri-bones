@@ -144,7 +144,7 @@ def compare_bone_mesh_to_pcd_rudim(vertices, faces, points, type="p2m", device='
 def compare_bone_pcd_to_pcd_rudim(vertices, points, device='cpu', dtype=torch.float32):
     
     v2p_dist_sqr, p2v_dist_sqr, v2p_norm, p2v_norm, v2p_dist, p2v_dist = chamfer_distance(
-                                                x=vertices.unsqueeze(0).to(device),
+                                                x=vertices.unsqueeze(0).to(dtype=dtype, device=device),
                                                 y=points.to(dtype=dtype,device=device).unsqueeze(dim=0))
     return p2v_dist_sqr, v2p_dist_sqr, p2v_dist,  v2p_dist
 
