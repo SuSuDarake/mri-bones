@@ -168,3 +168,9 @@ data_processing/core/helper/debug_contours/*
 *.png
 *.txt
 packaged_data/*
+*.npz
+*.jpg
+*.zip
+*.npy
+*.pth
+*.odt

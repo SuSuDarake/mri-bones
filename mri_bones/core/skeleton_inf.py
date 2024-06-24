@@ -24,7 +24,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 from mri_bones.utils.bones import *
-from mri_bones.utils.process_geom import merge_meshes, get_submesh, compare_bone_pcd_to_pcd_rudim, compare_bone_mesh_to_pcd, rudim_mesh, rudim_pointcloud, merge_meshes_from_paths, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
+from mri_bones.utils.process_geom import merge_meshes, get_submesh, compare_bone_pcd_to_pcd_rudim, compare_bone_mesh_to_pcd, rudim_mesh, rudim_pointcloud, merge_meshes_from_paths, open_pcd_from_path, merge_pointclouds_from_paths, compare_bone_mesh_to_pcd_rigid_optim, merge_pointclouds_from_paths_forced
 from mri_bones.utils.bones import colour_bones, bone_to_bone_correspondances, PRECOMPUTED_SKEL_BONE_MASKS
 import mri_bones.osso_wrapper  as osso
 import mri_bones.skel_wrapper as skel
@@ -255,10 +255,13 @@ class skeletonInference(object):
         return hit_skeleton_path, 
     
     def define_model_paths(self, models_to_test)->None:
+        # models_to_test: ['osso', 'skel', 'skel_mri']
         self._models_to_test = {}
         for j in models_to_test:
-            if(j=='skel+gt'):
-                j_path = f"results_{self._optim_config[0]}/meshes" 
+            if(j=='skel_mri'):# or (j=='skel+'):
+                j_path = f"results_{self._optim_config[0]}/meshes"
+            elif j=="skel+":
+                j_path = f"skel_dj_{self._gender}_lin_regressor"
             else:
                 j_path = j
                 
@@ -321,14 +324,17 @@ class skeletonInference(object):
                 exit(1)
         
     
-    def compute_metrics_simple(self, optim_config: str, F: bool=False, ):
+    def compute_metrics_simple(self, optim_config: str, F: bool=False, test=False):
         self._optim_config = optim_config
         self._results_skin_path = os.path.join(self._output_folder, self._gender, f"{self._sequence_id}", f"results_{self._optim_config[0]}", "meshes")
         if self._gt_pc_paths=={}:
             self.load_gt_pcs()
         
         # Define models to be tested
-        self.define_model_paths(['osso', 'skel', 'skel+gt'])
+        if test:
+            self.define_model_paths(['osso', 'skel',  'skel+', 'skel_mri'])
+        else:
+            self.define_model_paths(['osso', 'skel', 'skel_mri'])
         
         # Either check or force
         # An empty list is not a truthy object
@@ -337,18 +343,28 @@ class skeletonInference(object):
             data_struct = self.compute_metrics_distance_simple() 
             # compute skin to surface distance
             skin_mesh = merge_meshes_from_paths([os.path.join(self._results_skin_path, 'skin_fit.ply')])
+            skel_mri_mesh = merge_meshes_from_paths([os.path.join(self._results_skin_path, 'skel_fit.ply')])
             skin_point_cloud = merge_pointclouds_from_paths([os.path.join(self._data_path, "BODY_CONTOUR_pc_corrected.ply")])
             smpl_mesh = merge_meshes_from_paths([os.path.join(self._data_path, "../mri_smpl.ply")])
+            smpl_point_cloud = merge_pointclouds_from_paths([os.path.join(self._data_path, "../mri_smpl.ply")])
+            #smpl_point_cloud = o3d.geometry.PointCloud()
+            #smpl_point_cloud.points = o3d.utility.Vector3dVector(smpl_mesh.vertices)
             #Don't mind the name it's an opaque function, just an unfortunate name
-            s2m_distance_skel_skin, _,_,_ = compare_bone_mesh_to_pcd(mesh=skin_mesh, pcd=skin_point_cloud, type='p2m', device=self._device)
-            s2m_distance_smpl_skin, _,_,_ = compare_bone_mesh_to_pcd(mesh=smpl_mesh, pcd=skin_point_cloud, type='p2m', device=self._device)
-            #s2m_distance_smpl_skel, _,_,_ = compare_bone_pcd_to_pcd_rudim(vertices=smpl_mesh.vertices, points=skin_point_cloud.points, device=self._device)
+            s2m_distance_skel_skin, _,_,_ = compare_bone_mesh_to_pcd(mesh=skin_mesh, pcd=skin_point_cloud, type='p2m', device=self._device) # skel2skin
+            s2m_distance_smpl_skin, _,_,_ = compare_bone_mesh_to_pcd(mesh=smpl_mesh, pcd=skin_point_cloud, type='p2m', device=self._device) #smpl2skin
+            s2m_distance_skel_smpl, _,_,_ = compare_bone_mesh_to_pcd(mesh=skin_mesh, pcd=smpl_point_cloud, type='p2m', device=self._device) #skel2smpl
             
             data_struct_skin = {
                 'skel to skin': list(1000. * torch.sqrt(s2m_distance_skel_skin).cpu().numpy()),
                 'smpl to skin': list(1000. * torch.sqrt(s2m_distance_smpl_skin).cpu().numpy()),
-                #'smpl to skel': list(s2m_distance_smpl_skel.cpu().numpy())
+                'skel to smpl': list(1000. * torch.sqrt(s2m_distance_skel_smpl).cpu().numpy())
             }
+
+            # pad
+            max_length = max(len(lst) for lst in data_struct_skin.values())
+            for key in data_struct_skin:
+                data_struct_skin[key] += [None] * (max_length - len(data_struct_skin[key]))
+
             pickle_path = os.path.join(self._results_out_path_simple, f"metrics_cache.pickle")
             skin_pickle_path = os.path.join(self._results_out_path_simple, f"skin_metrics_cache.pickle")
 
@@ -367,19 +383,52 @@ class skeletonInference(object):
         sns.set_theme(style="darkgrid")
         df = pd.DataFrame(data_struct)
         plt.ioff()
-        sns.boxplot(x="bone", y="s2m",
-            hue="model", palette=["r", "g", "b"],
+        #fig, axs = plt.subplots(nrows=1, ncols=2)
+        if test:
+            palette = ["r", "g", "b", "yellow"] #['#a1c9f4', '#8de5a1', '#ff9f9b', '#d0bbff']
+            test_nametag = "test"
+        else:
+            palette = ["r", "g", "b"] #['#a1c9f4', '#8de5a1', '#ff9f9b'] #
+            test_nametag = "train"
+        ax = sns.boxplot(x="bone", y="s2m",
+            hue="model", palette=palette,
             data=df.explode('s2m'),
             showfliers=True)
+        ax.set(ylim=(0, 40))
+        #axs[0].set(ylim=(0, 40))
+
+        # render the mesh using Open3D's visualization utilities
+        mesh = o3d.geometry.TriangleMesh()
+        mesh.vertices = o3d.utility.Vector3dVector(skel_mri_mesh.vertices)
+        mesh.triangles = o3d.utility.Vector3iVector(skel_mri_mesh.faces)
+        mesh.compute_vertex_normals()
+        mesh.paint_uniform_color([0.5019607843137255, 0.48627450980392156, 0.47843137254901963])
+        o3d.visualization.draw_geometries([mesh])
+
+        #vis = o3d.visualization.Visualizer()
+        #vis.create_window(visible=False)
+        #vis.add_geometry(mesh)
+        #vis.run()
+        # Capture the rendering as an image
+        #vis.capture_screen_image('./tmp.png')
+        #vis.destroy_window()
+        #image = plt.imread('./tmp.png')
+        # Convert the float buffer image to numpy array
+        #image_np = np.asarray(image)
+        #axs[1].imshow(image)
+
         # Add a title
-        plt.title(f"Distances from baselines to GT for multiple skeleton methods for {self._sequence_id}")
-        plt.ylabel("Distance to ground truth in (mm)")
+        #plt.title(f"Distances from baselines to GT for multiple skeleton methods for {self._sequence_id}")
+        #plt.ylabel("Distance to ground truth in (mm)")
+        # @varora
+        plt.title(f"Point2Face distances between GT bone pc and skeleton models for {self._sequence_id}")
+        plt.ylabel("Point2Face Distances in (mm)")
         plt.xlabel('Bones')
         #plt.xticks(rotation=90)
-        plt.savefig(os.path.join(self._results_out_path_simple, f"comparison_to_gt.pdf"), format="pdf", bbox_inches="tight")
-        print(f"File saved as {os.path.join(self._results_out_path_simple, 'comparison_to_gt.pdf')}")
+        plt.savefig(os.path.join(self._results_out_path_simple, f"comparison_to_gt_{test_nametag}.pdf"), format="pdf", bbox_inches="tight")
+        print(f"File saved as {os.path.join(self._results_out_path_simple, f'comparison_to_gt_{test_nametag}.pdf')}")
         # Gather all the PDFs in the same folder
-        plt.savefig(os.path.join(self._metrics_path_distances, f"comparison_to_gt_{self._sequence_id}.pdf"), format="pdf", bbox_inches="tight")
+        plt.savefig(os.path.join(self._metrics_path_distances, f"comparison_to_gt_{self._sequence_id}_{test_nametag}.pdf"), format="pdf", bbox_inches="tight")
         print(f"File saved in {self._metrics_path_distances}")
         plt.close()
         #================================================
@@ -387,9 +436,10 @@ class skeletonInference(object):
         sns.set_theme(style="darkgrid")
         df = pd.DataFrame(data_struct_skin)
         plt.ioff()
-        sns.boxplot(width = 0.2,
+        ax = sns.boxplot(width = 0.2,
             data=df,
             showfliers=False)
+        ax.set(ylim=(0, 40))
         # Add a title
         plt.title(f"Distances from skin surfaces to GT skin for {self._sequence_id}")
         plt.ylabel("Distance to ground truth in (mm)")
@@ -403,7 +453,7 @@ class skeletonInference(object):
         plt.close()
 
                         
-        return data_struct, os.path.join(self._results_out_path_simple, 'comparison_to_gt.pdf'), os.path.join(self._results_out_path_simple, 'skin_comparison_to_gt.pdf')
+        return data_struct, os.path.join(self._results_out_path_simple, f'comparison_to_gt_{test_nametag}.pdf'), os.path.join(self._results_out_path_simple, 'skin_comparison_to_gt.pdf')
     
     def dispatch_data_struct(self,):
         return
@@ -525,6 +575,7 @@ class skeletonInference(object):
         # Launch comparison in point to mesh distances
         for bone in colour_bones:
             combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]])
+            # get combined bone pointcloud
             self.gt_pcd[bone]=combined_pcd_gt.points
             print(f"Computing distances for bone {bone}")
             for model in self._models_to_test.keys():
@@ -535,7 +586,7 @@ class skeletonInference(object):
                     bone_path = [os.path.join(self._models_to_test[model]['path'], "mri_smpl_skel_posed_per_parts", f"{name}.ply") for name in bone_to_bone_correspondances['osso'][bone]]
                 elif model == 'hit':
                     continue
-                elif model == 'skel+gt':
+                elif model == 'skel_mri':
                     bone_path = [os.path.join(self._models_to_test[model]['path'], f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
                 else: # skel
                     bone_path = [os.path.join(self._models_to_test[model]['path'], f"{name}.ply") for name in bone_to_bone_correspondances['skel'][bone]]
@@ -572,7 +623,7 @@ class skeletonInference(object):
                     print()
                 
         all_models = list(self._models_to_test.keys())
-        return  data_struct
+        return data_struct
     
     def compute_skel_optim_distance(self,)->None:
         """Returns a DataFrame"""

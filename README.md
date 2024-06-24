@@ -65,6 +65,90 @@ pip install -r requirements.txt
 ##### Troubleshooting
 If the installation using the requirement file didn't work please refer [to the specific installation instructions](./deps/Readme.md). This project uses multiple dependancies (that should be installed using pip), but who knows!
 
+# Release
+
+## Data
+The data is releases in the file TODO. It has the following structure:
+
+TODO structure
+gender/subject_ID/method/
+
+
+This data can be re-computed with the scripts below
+
+
+### Input
+For each subject, we release:
+- multi-bone pointclouds
+- skin pointclouds
+- SMPL fits to skin pointclouds (from HIT)
+
+### Derivated data
+Baseline models
+  - Hit
+  - OSSO
+  - SKEL
+
+These baselins are obtained running the folowing code
+```
+python ...
+```
+
+### MRI bones 
+Fits to skin and bone pointclouds
+- SKEL_mri
+
+This data is produced by running
+```
+python
+```
+
+### Learning regressors
+This code takes as input the SKEL_mri fits, 
+with the adjusted joint locations and learn a new regressor for SKEL-J (old SKEL+ ?)
+
+```
+python learn_regressors
+```
+
+## Model with new regressors and dJ
+The new model with the option to optimize the joints and the new regressors is here
+- pkl?
+
+## SKEL-J predictions
+To run the new model on the data, run
+```
+python skel_j.py --all subjects TODO
+```
+
+## Evaluation
+
+These scripts produce the figures and tables of the paper.
+Figures are stored in the folder TODO
+
+### Figure 1 right
+```
+python
+```
+
+### Figure 1 left
+```
+python
+```
+
+
+### Figure 2
+
+```
+python
+```
+
+
+
+
+
+
+
 ## Pipeline Overview
 
 - Segment a new dataset -> inference_nnunet.py

@@ -35,7 +35,7 @@ from glob import glob
 from tqdm import tqdm
 
 
-def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config, description, threads, debug, gender, batch_size, device='cpu',):
+def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config, description, threads, debug, gender, batch_size, test, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
@@ -45,7 +45,12 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
     if(sequence_id == "all"):
         # Parse entire datase
         for gender in ['female', 'male']:
-            list_of_sids = sorted([j for j in os.listdir(os.path.join(dataset_path, gender)) if os.path.isdir(os.path.join(dataset_path, gender,j))])
+            if test:
+                list_of_sids_path = os.path.join(output_folder, 'packaged_data', 'splits', gender, 'test.txt')
+                with open(list_of_sids_path, 'r') as file:
+                    list_of_sids = [line.strip() for line in file]
+            else:
+                list_of_sids = sorted([j for j in os.listdir(os.path.join(dataset_path, gender)) if os.path.isdir(os.path.join(dataset_path, gender,j))])
             full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     else:
@@ -80,12 +85,20 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         print()
         skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel=False, device = device,)
         # Compute metrics
-        ds, pdf_path, skin_pdf_path = skel_inf.compute_metrics_simple(F=force_recompute, optim_config = optim_config,)
+        ds, pdf_path, skin_pdf_path = skel_inf.compute_metrics_simple(F=force_recompute, optim_config = optim_config, test=test)
         full_ds[job.gender].append(ds)
         pdf_list[job.gender].append(pdf_path)
         skin_pdf_list[job.gender].append(skin_pdf_path)
         
     print()
+
+    if test:
+        palette = ["r", "g", "b", "yellow"]  # ['#a1c9f4', '#8de5a1', '#ff9f9b', '#d0bbff']
+        test_nametag = "test"
+    else:
+        palette = ["r", "g", "b"]  # ['#a1c9f4', '#8de5a1', '#ff9f9b'] #
+        test_nametag = "train"
+
     # Export all pdfs to same
     from pypdf import PdfMerger
     # Gather all pdfs
@@ -98,7 +111,7 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         for pdf in pdfs:
             merger.append(pdf)
 
-        merger.write(os.path.join(output_folder, "metrics", f"comparison_{gender}.pdf"))
+        merger.write(os.path.join(output_folder, "metrics", f"comparison_{gender}_subject-wise_{test_nametag}.pdf"))
         merger.close()
         
     # Gather all skin pdfs
@@ -120,15 +133,19 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         import seaborn as sns
         plt.ioff()
         sns.set_theme(style="darkgrid")
-        sns.boxplot(x="bone", y="s2m",
-            hue="model", palette=["r", "g", "b"],
+        ax = sns.boxplot(x="bone", y="s2m",
+            hue="model", palette=palette,
             data=df.explode('s2m'),
             showfliers=False)
+        ax.set(ylim=(0, 40))
         # Add a title
-        plt.title(f"Distances from baselines to GT for the entire dataset for gender: {gender}")
-        plt.ylabel("Distance to ground truth in (mm)")
+        #plt.title(f"Distances from baselines to GT for the entire dataset for gender: {gender}")
+        #plt.ylabel("Distance to ground truth in (mm)")
+        # @varora
+        plt.title(f"Point2Face distances between GT bone pc and skeleton models for the entire dataset for gender: {gender}")
+        plt.ylabel("Point2Face Distances in (mm)")
         plt.xlabel('Bones')
-        plt.savefig(os.path.join(output_folder, "metrics", f"comparison_to_gt_for_{gender}_NEW.pdf"), format="pdf", bbox_inches="tight")
+        plt.savefig(os.path.join(output_folder, "metrics", f"comparison_{gender}_all-subjects_{test_nametag}.pdf"), format="pdf", bbox_inches="tight")
         plt.close()
 
 if __name__ == "__main__":
@@ -153,7 +170,8 @@ if __name__ == "__main__":
     parser.add_argument("--threads", "-t", type=int, default=1, required=False)
     parser.add_argument("--batch_size", "-bs", type=int, default=2, required=False)
     parser.add_argument("--debug", action="store_true", required=False)
+    parser.add_argument("--test", action="store_true", required=False)
     args = parser.parse_args()
     
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-    main(**vars(args), device=device,)
+    main(**vars(args), device=device)
