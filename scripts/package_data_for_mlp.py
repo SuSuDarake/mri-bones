@@ -59,7 +59,9 @@ def generate_splits(per_sub_dict, black_list, log):
 
 def main(purpose, dataset_path, output_folder, optim_config, description, threads, debug, splits_folder, device='cpu'):
     # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
-    package_path = os.path.join(output_folder,"packaged_data", optim_config)
+    #package_path = os.path.join(output_folder,"packaged_data", optim_config)
+    # @varora
+    package_path = os.path.join(output_folder,"packaged_data", 'dj')
     os.makedirs(package_path, exist_ok=True)
     # Log
     log_path = os.path.join(package_path, "log_splits_history.txt")

@@ -33,6 +33,10 @@ from mri_bones.core.fitting_stages import param_pack, get_fitting_stages
 from deps.SKEL.skel.skel_model import SKEL, ModelOutput
 import deps.SKEL.skel.config as skel_config
 
+import trimesh
+from psbody.mesh import Mesh
+from mri_bones.utils.process_geom import get_submesh
+
 
 # Cached as globs
 GT_BONES = colour_bones.keys()
@@ -150,6 +154,23 @@ class skeletonFitting(object):
             
         # Save output parameters to respective files
         self.save_results(final_results_dict=final_results_list[-1], id=0)
+
+        # @varora save skel_mri
+        output = self._skel_layer.forward(poses=skel_opt.poses,
+                                          betas=skel_opt.betas,
+                                          trans=skel_opt.trans,
+                                          dJ=skel_opt.dJ,
+                                          poses_type='skel',
+                                          skelmesh=True)
+
+        output_folder = self.get_optim_results_out_dir_list()[0]
+        os.makedirs(output_folder, exist_ok=True)
+
+        skel_mesh = Mesh(output['skel_verts'][0].detach().cpu().numpy(), self._skel_layer.skel_f.detach().cpu().numpy())
+        skel_mesh.write_ply(os.path.join(output_folder, f'skel_mri.ply'))
+
+        skin_mesh = Mesh(output['skin_verts'][0].detach().cpu().numpy(), self._skel_layer.skin_f.detach().cpu().numpy())
+        skin_mesh.write_ply(os.path.join(output_folder, f'skin_mri.ply'))
         
         #================================================================================================
         # Show final results in one skel
@@ -254,9 +275,6 @@ class skeletonFitting(object):
                 print(f"JSON file saved at {file_name}")
                 
                 # Generate meshes
-                import trimesh 
-                from psbody.mesh import Mesh
-                from mri_bones.utils.process_geom import get_submesh
                 
                 output_folder = self.get_optim_results_meshes_out_dir(batch_idx=i)
                 os.makedirs(output_folder, exist_ok=True)

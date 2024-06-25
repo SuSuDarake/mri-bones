@@ -111,9 +111,12 @@ def load_data(input_folder, split, gender):
 
             skin_list.append(skin) 
             joints_list.append(joints_tpose_corr)
-            dJ_list.append(dJ)         
-            
-            
+            dJ_list.append(dJ)
+        #@varora
+        elif filename.endswith(".npz") and filename[:-4] not in subjects:
+            print(f"Missing subject in packaged_data present in {gender}/{split}.txt: {subjects}. Be sure to run previous steps in full.")
+            exit(0)
+
 
     
     # import ipdb; ipdb.set_trace()
