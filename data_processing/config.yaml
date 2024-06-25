@@ -1,9 +1,0 @@
-# config file for arguments
-# ----------------------------------------------
-# data_root: /media/veracrypt1/Datasets/mri_bones_dataset/mribones_dataset_clean
-# log_file: /media/veracrypt1/Datasets/mri_bones_dataset/mribones_dataset_clean/processed/segmented/log.txt
-nnUNet_results: ./data_processing/data/
-palette_ply: ./data_processing/data/palette_ply.json
-palette_color: ./data_processing/data/palette.json
-special_case_list: []
-case: mri_bones
