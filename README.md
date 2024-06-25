@@ -70,8 +70,45 @@ If the installation using the requirement file didn't work please refer [to the 
 ## Data
 The data is releases in the file TODO. It has the following structure:
 
-TODO structure
-gender/subject_ID/method/
+```
+mri_bones_release/
+├── male/
+│ ├── subject_1/
+│ │ ├── mri_smpl.ply
+│ │ ├── skin_pc.ply
+│ │ ├── multibone_pc.ply
+│ │ ├── hit.ply
+│ │ ├── osso.ply
+│ │ ├── skel_mri.ply
+│ │ └── skel.ply
+│ ├── subject_2/
+│ │ ├── mri_smpl.ply
+│ │ ├── skin_pc.ply
+│ │ ├── multibone_pc.ply
+│ │ ├── hit.ply
+│ │ ├── osso.ply
+│ │ ├── skel_mri.ply
+│ │ └── skel.ply
+│ └── ...
+├── female/
+│ ├── subject_1/
+│ │ ├── mri_smpl.ply
+│ │ ├── skin_pc.ply
+│ │ ├── multibone_pc.ply
+│ │ ├── hit.ply
+│ │ ├── osso.ply
+│ │ ├── skel_mri.ply
+│ │ └── skel.ply
+│ ├── subject_2/
+│ │ ├── mri_smpl.ply
+│ │ ├── skin_pc.ply
+│ │ ├── multibone_pc.ply
+│ │ ├── hit.ply
+│ │ ├── osso.ply
+│ │ ├── skel_mri.ply
+│ │ └── skel.ply
+│ └── ...
+```
 
 
 This data can be re-computed with the scripts below
