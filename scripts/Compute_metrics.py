@@ -249,7 +249,7 @@ def generate_LATEX(metrics, output_folder, exclude, test_set):
     def get_data_s2m(gender, metric, model):
         data=[]
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
-            if not os.path.isdir(os.path.join(output_folder, gender, sid)):
+            if not os.path.isdir(os.path.join(output_folder, gender)):
                  continue
             if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results')) or patient in exclude:
                 continue
@@ -423,15 +423,16 @@ if __name__ == "__main__":
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
     main(**vars(args), device=device, metrics = metrics.keys(),test_set=test_set)
     
-    for key in metrics.keys():
-        if key == 'distance':
-            for metric in metrics[key]:
-                
-                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metric, key=key)
-        elif key ==  'skel_optim_distance':
-            generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder,  exclude=exclude, device=device, metric=metrics, key=key)
-        elif key == 'joint_distance':
-            generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metrics[key], key=key)
-    
+    if False:
+        for key in metrics.keys():
+            if key == 'distance':
+                for metric in metrics[key]:
+                    
+                    generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metric, key=key)
+            elif key ==  'skel_optim_distance':
+                generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder,  exclude=exclude, device=device, metric=metrics, key=key)
+            elif key == 'joint_distance':
+                generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metrics[key], key=key)
+        
 
-    # generate_LATEX(metrics, args.output_folder, exclude, test_set)
+    generate_LATEX(metrics, args.output_folder, exclude, test_set)
