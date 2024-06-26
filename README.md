@@ -39,7 +39,10 @@ Table of contents
 ------
 
 ## Installation
-This code was tested on Ubuntu 22.4 with CUDA 11.8. 
+This code was tested with:
+- Ubuntu 22.4
+- CUDA 11.8
+- python 3.9 
 
 ##### Installing and Setting up the models:
 Create the environment with conda as follows:
@@ -90,6 +93,7 @@ make all
 - [ ] launch_osso_skel_smpl.py for new_regressors is run individually for each gender. It required the splits path explicitly. This can be improved
 - [ ] adjust dataloader path to access release structure - for all methods, call the same get_pc, get_skin_pc.... For input and output
 - [ ] Run hit with and without freeverts on test subjects
+- [ ] Merge validation into train once old results reproduced (or remove because we dont use validation set)
 
 # Data
 The data is available for download [HERE](link). For each subject, we release:
@@ -113,11 +117,21 @@ mri_bones_release/
 ├── train/
   ├── male/
   │ ├── SID_train_1/
+  │ │ ├── per_part_pc
+  │ │ │     ├── Femur_pc.ply
+  │ │ │     ├── Humerus_pc.ply
+  │ │ │     ├── Pelvis_pc.ply
+  │ │ │     ├── Radius-Ulna_pc.ply
+  │ │ │     └── Tibia-Fibula_pc.ply
   │ │ ├── mri_smpl.ply
   │ │ ├── skin_pc.ply
   │ │ ├── multibone_pc.ply
   │ │ └── skel_mri.ply
-  │ ├── SID_train_2/
+  │ ├── SID_train_2
+  │ │ ├── per_part_pc
+  │ │ │     ├── Femur_pc.ply
+  │ │ │     ├── ...
+  │ │ │     └── Tibia-Fibula_pc.ply
   │ │ ├── mri_smpl.ply
   │ │ ├── skin_pc.ply
   │ │ ├── multibone_pc.ply
@@ -125,6 +139,10 @@ mri_bones_release/
   │ └── ...
   ├── female/
   │ ├── SID_train_1/
+  │ │ ├── per_part_pc
+  │ │ │     ├── Femur_pc.ply
+  │ │ │     ├── ...
+  │ │ │     └── Tibia-Fibula_pc.ply
   │ │ ├── mri_smpl.ply
   │ │ ├── skin_pc.ply
   │ │ ├── multibone_pc.ply
@@ -138,6 +156,10 @@ mri_bones_release/
 ├── test/
   ├── male/
   │ ├── SID_test_1/
+  │ │ ├── per_part_pc
+  │ │ │     ├── Femur_pc.ply
+  │ │ │     ├── ...
+  │ │ │     └── Tibia-Fibula_pc.ply
   │ │ ├── mri_smpl.ply
   │ │ ├── skin_pc.ply
   │ │ ├── multibone_pc.ply
@@ -147,6 +169,10 @@ mri_bones_release/
   │ │ │── skel.ply
   │ │ └── skel_J.ply
   │ ├── SID_test_2/
+  │ │ ├── per_part_pc
+  │ │ │     ├── Femur_pc.ply
+  │ │ │     ├── ...
+  │ │ │     └── Tibia-Fibula_pc.ply
   │ │ ├── mri_smpl.ply
   │ │ ├── skin_pc.ply
   │ │ ├── multibone_pc.ply
@@ -158,11 +184,19 @@ mri_bones_release/
   │ └── ...
   ├── female/
   │ ├── SID_1/
+  │ │ ├── per_part_pc
+  │ │ │     ├── Femur_pc.ply
+  │ │ │     ├── ...
+  │ │ │     └── Tibia-Fibula_pc.ply
   │ │ ├── mri_smpl.ply
   │ │ ├── skin_pc.ply
   │ │ ├── multibone_pc.ply
   │ │ ├── skel_mri.ply
   │ ├── SID_2/
+  │ │ ├── per_part_pc
+  │ │ │     ├── Femur_pc.ply
+  │ │ │     ├── ...
+  │ │ │     └── Tibia-Fibula_pc.ply
   │ │ ├── mri_smpl.ply
   │ │ ├── skin_pc.ply
   │ │ ├── multibone_pc.ply
@@ -187,6 +221,8 @@ where,
 - **osso.ply**: skeleton mesh from the OSSO baseline
 
 - **skel.ply**: skeleton mesh from the SKEL baseline
+
+- **./per_part_pc**: pointcloud of per part bone
 
 **NOTE**: from here on, we refer to this directory where the `male` and `female` folders of the downloaded data reside as `[INPUT-DATA-ROOT]`.
 Furthermore, each subject has a `[GENDER]` in `['male', 'female']` and a subject ID `[SID]` given by the folder name.
