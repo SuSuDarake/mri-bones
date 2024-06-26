@@ -1,0 +1,7 @@
+# config file for arguments
+# ----------------------------------------------
+data_root: /media/veracrypt2/Datasets/mri_bones_dataset/
+data_release: /media/veracrypt2/Datasets/mri_bones_release_v2/
+palette_miccai: ./data/palette_miccai.json
+
+
