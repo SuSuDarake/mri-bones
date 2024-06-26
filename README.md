@@ -277,10 +277,11 @@ python scripts/compute_skel_metrics.py -p .PATH_TO_DATASET -g None -sid all -o p
 
 ### Visualize
 These scripts produce the figures and tables of the paper. Figures are stored in the folder TODO
-#### Figure 1 right
+#### Figure 1
 ```
-python
+python visualization/fig_1_main.py
 ```
+
 ####  Figure 1 left
 ```
 python
