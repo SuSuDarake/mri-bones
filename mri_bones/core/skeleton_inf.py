@@ -77,7 +77,7 @@ class skeletonInference(object):
         assert os.path.exists(os.path.join(dataset_path, gender, sequence_id))
         self._osso_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "osso")
         self._skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel")
-        self._new_skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "new-skel")
+        self._new_skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel_skin_lin_regressor")
         if not os.path.exists(self._new_skel_out_path):
             self._new_skel_out_path = self._skel_out_path
         self._results_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "results")
@@ -332,7 +332,7 @@ class skeletonInference(object):
             combined_pcd_gt = merge_pointclouds_from_paths([self._gt_pc_paths[bone]])
             self.gt_pcd[bone]=combined_pcd_gt.points
             for path in paths.keys():
-            # Combine the meshes that need be combining
+                # Combine the meshes that need be combining
                 combined_mesh = merge_meshes_from_paths(paths[path])
                 # Launch comparisons (in distance)
                 s2m_distance, m2s_distance, s2m_inds, m2s_inds = compare_bone_mesh_to_pcd(mesh=combined_mesh, pcd=combined_pcd_gt, type='m2p', device=self._device)
