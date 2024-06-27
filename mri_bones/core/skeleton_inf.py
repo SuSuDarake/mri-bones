@@ -184,11 +184,11 @@ class skeletonInference(object):
             subf = 'v15_pretrained_femaleB_compfixed_nomri_mribones'
         else:
             subf = 'v15_pretrainedB_compfixed_nomri_mribones'
-        hit_path = os.path.join(hit_path, subf, 'test', 'meshes', 'epoch=00000_step=00000')
+        hit_path = os.path.join(hit_path, subf, 'HIT_bone_meshes', 'meshes', 'epoch=00000_step=00000')
         hit_skeleton_path = None
         for subject in os.listdir(hit_path):
             if self._sequence_id in subject:
-                hit_skeleton_path = os.path.join(hit_path, subject, 'BONE.obj')
+                hit_skeleton_path = os.path.join(hit_path, subject, 'BONE.ply')
         return hit_skeleton_path
      
     def compute_metrics(self, type: str, F=False, optim_config = [], hit_path=None)-> None:
@@ -245,11 +245,12 @@ class skeletonInference(object):
                         pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
             groundtruth = []
             # all_distances = {'OSSO':self.osso_distances, 'SKEL' : self.skel_distances, 'NEW-SKEL':self.new_skel_distances}
-            all_distances = {'OSSO':[], 'SKEL': [], 'new-skel': []}
+            all_distances = {'OSSO':[], 'SKEL': [], 'new-skel': [], 'hit': []}
             for key in self.osso_distances.keys():
                 all_distances['OSSO'].extend(self.osso_distances[key])
                 all_distances['SKEL'].extend(self.skel_distances[key])
                 all_distances['new-skel'].extend(self.new_skel_distances[key])
+                #all_distances['hit'].extend(self.hit_distances[key])
                 groundtruth.extend(self.gt_pcd[key])
         #    self.save_heatmap(all_distances, groundtruth)
         if type != 'skel_optim_distance':
@@ -365,8 +366,44 @@ class skeletonInference(object):
                 self.gt_pcd[key] = self.gt_pcd[key].tolist()
             combined_pcd_gt=rudim_pointcloud(points=combined_pcd_gt)
             s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(mesh = hit_skeleton, pcd = combined_pcd_gt, type='m2p', device = self._device)
+            s2m_distance = torch.sqrt(s2m_distance)
             
-            self.hit_distances.extend(1000*torch.sqrt(s2m_distance))
+            s2m_mean, s2m_max, s2m_std, s2m_median = s2m_distance.mean().item(), s2m_distance.max().item(), s2m_distance.std().item(), s2m_distance.median().item()
+            
+            self.hit_distances.extend(1000*s2m_distance)
+            data_struct.append({
+                    'bone': 'Pelvis',
+                    'model': 'hit',
+                    'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "s2m_std": s2m_std*1000., "s2m_median": s2m_median*1000.}
+                    })
+            
+            # Do the same for osso, skel and ours
+            print(f"Computing distances for whole versions")
+                
+            # Get osso and skel equivalents as mesh
+            skel_bone_path = [os.path.join(self._skel_out_path, f"{name}.ply") for bone in colour_bones for name in bone_to_bone_correspondances['skel'][bone]]
+            osso_bone_path = [os.path.join(self._osso_out_path, "mri_smpl_skel_posed_per_parts", f"{name}.ply") for bone in colour_bones for name in bone_to_bone_correspondances['osso'][bone]]
+            new_skel_bone_path = [os.path.join(self._new_skel_out_path, f"{name}.ply") for bone in colour_bones for name in bone_to_bone_correspondances['skel'][bone]]
+            paths = {"osso":osso_bone_path, "skel":skel_bone_path, "new-skel": new_skel_bone_path}
+            
+            for model in paths.keys():
+                model_skeleton_whole = merge_meshes_from_paths(paths[model])
+                
+                s2m_distance, _, _ , _ = compare_bone_mesh_to_pcd(
+                    mesh = model_skeleton_whole, pcd = combined_pcd_gt, type='m2p', device = self._device)
+                s2m_distance = torch.sqrt(s2m_distance)
+                
+                s2m_mean, s2m_max, s2m_std, s2m_median = s2m_distance.mean().item(), s2m_distance.max().item(), s2m_distance.std().item(), s2m_distance.median().item()
+                
+                self.hit_distances.extend(1000*s2m_distance)
+                data_struct.append({
+                        'bone': 'Pelvis',
+                        'model': f'{model}_whole',
+                        'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "s2m_std": s2m_std*1000., "s2m_median": s2m_median*1000.}
+                        })
+            
+            print()
+            
         return  data_struct
     
     def compute_skel_optim_distance(self,)->None:

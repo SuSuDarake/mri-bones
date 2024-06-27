@@ -92,7 +92,7 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
     for gender in ['female', 'male']:
         list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
         # Initialize metrics
-        for j,model in enumerate(['osso', 'skel','new-skel']):
+        for j,model in enumerate(['osso', 'skel','new-skel', 'hit', 'osso_whole', 'skel_whole', 'new-skel_whole']):
             for i,bone in enumerate(colour_bones):
                 for sid in list_of_sids:
                     if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
