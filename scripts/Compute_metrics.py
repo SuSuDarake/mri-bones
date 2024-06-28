@@ -127,27 +127,40 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
         # df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
         sns.set(style="darkgrid")
         print(metric); print(gender); print(df.groupby('model').describe())
-        if False:
-            ax = sns.boxplot(x="bone", 
-                        y="distance",
-                        hue="model", 
-                        palette=["r", "b", "g"],
-                        data=df,
-                        width=0.6,
-                        showmeans=False,
-                        showfliers=False)
+        # Save table
+        from tabulate import tabulate
+        table = tabulate(
+                df.groupby('model').describe(),
+                headers=df.groupby('model').describe().columns,
+                floatfmt=".5f",
+                showindex=True,
+                tablefmt="psql",
+            )
+        file_txt = open(os.path.join(output_folder, f"metrics_reproduceable_{gender}.txt"), 'w')
+        file_txt.write(table)
+        print(table)
+        file_txt.close()
+        # Boxplots
+        ax = sns.boxplot(x="bone", 
+                    y="distance",
+                    hue="model", 
+                    palette=["r", "b", "g"],
+                    data=df,
+                    width=0.6,
+                    showmeans=False,
+                    showfliers=False)
 
-            # Add a title
-            plt.title(f"Box Plot of OSSO/SKEL prediction {key} to GT for {gender}")
+        # Add a title
+        plt.title(f"Box Plot of OSSO/SKEL prediction {key} to GT for {gender}")
 
-            # Add labels to the axes
-            plt.ylabel(f"Distance {metric} in (mm)")
-            plt.xlabel("Bone groups")
-            # Sometimes ou just love Python for doing unhinged stuff like this!
-            #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
-            plt.savefig(os.path.join(output_folder,f"{key}_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
-            #plt.show()
-            plt.clf()
+        # Add labels to the axes
+        plt.ylabel(f"Distance {metric} in (mm)")
+        plt.xlabel("Bone groups")
+        # Sometimes ou just love Python for doing unhinged stuff like this!
+        #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
+        plt.savefig(os.path.join(output_folder,f"{key}_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
+        #plt.show()
+        plt.clf()
 
 def generate_boxplot_joint_distance(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
     data = {'male': [], 'female': []}

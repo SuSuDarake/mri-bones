@@ -70,7 +70,10 @@ class skeletonInference(object):
         self.skel_distances={}
         self.osso_distances={}
         self.new_skel_distances={}
-        self.hit_distances = []
+        self.hit_distances = {'Pelvis': []}
+        self.osso_WHOLE_distances = {'Pelvis': []}
+        self.skel_WHOLE_distances = {'Pelvis': []}
+        self.new_skel_WHOLE_distances = {'Pelvis': []}
         self.SKEL_BONE_SEG = precompute_skel_bone_masks(device, self._gender)
         
         # Set paths
@@ -228,15 +231,15 @@ class skeletonInference(object):
             for arr in data_struct_npz.files:
                 data_struct.append(data_struct_npz[arr].item())
         if type == 'distance' and len(self.gt_pcd)!=0:
-            models = ['osso', 'skel', 'new-skel', 'hit']
-            for i, elem in enumerate ([self.osso_distances,self.skel_distances,self.new_skel_distances, self.hit_distances]):
+            models = ['osso', 'skel', 'new-skel', 'hit', 'osso_WHOLE', 'skel_WHOLE', 'new-skel_WHOLE']
+            for i, elem in enumerate ([self.osso_distances,self.skel_distances,self.new_skel_distances, self.hit_distances, 
+                                       self.osso_WHOLE_distances, self.new_skel_WHOLE_distances, self.new_skel_WHOLE_distances]):
                 model = models[i]
                 pickle_path=os.path.join(self._output_folder,self._gender,self._sequence_id,'results',f"metrics_{type}_{model}.pickle")
                 if not os.path.exists(pickle_path) and model!='new-skel' or F:
                     with open(pickle_path,'wb') as handle:
                         pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
                 elif model=='new-skel':
-                    
                     if self._new_skel_out_path!=self._skel_out_path and not os.path.exists(pickle_path):
                         with open(pickle_path,'wb') as handle:
                             pickle.dump(elem, handle, protocol=pickle.HIGHEST_PROTOCOL)
@@ -370,7 +373,7 @@ class skeletonInference(object):
             
             s2m_mean, s2m_max, s2m_std, s2m_median = s2m_distance.mean().item(), s2m_distance.max().item(), s2m_distance.std().item(), s2m_distance.median().item()
             
-            self.hit_distances.extend(1000*s2m_distance)
+            self.hit_distances['Pelvis'].extend(1000*s2m_distance)
             data_struct.append({
                     'bone': 'Pelvis',
                     'model': 'hit',
@@ -395,13 +398,18 @@ class skeletonInference(object):
                 
                 s2m_mean, s2m_max, s2m_std, s2m_median = s2m_distance.mean().item(), s2m_distance.max().item(), s2m_distance.std().item(), s2m_distance.median().item()
                 
-                self.hit_distances.extend(1000*s2m_distance)
                 data_struct.append({
                         'bone': 'Pelvis',
                         'model': f'{model}_whole',
                         'metrics_mm': {"s2m_mean": s2m_mean*1000., "s2m_max": s2m_max*1000., "s2m_std": s2m_std*1000., "s2m_median": s2m_median*1000.}
                         })
-            
+                if model=='osso':
+                    self.osso_WHOLE_distances['Pelvis'].extend(1000*s2m_distance)
+                elif model=='skel':
+                    self.skel_WHOLE_distances['Pelvis'].extend(1000*s2m_distance)
+                elif model=='new-skel':
+                    self.new_skel_WHOLE_distances['Pelvis'].extend(1000*s2m_distance)
+
             print()
             
         return  data_struct
