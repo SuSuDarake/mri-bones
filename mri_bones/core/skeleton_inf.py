@@ -230,10 +230,11 @@ class skeletonInference(object):
             data_struct = []
             for arr in data_struct_npz.files:
                 data_struct.append(data_struct_npz[arr].item())
+                
         if type == 'distance' and len(self.gt_pcd)!=0:
             models = ['osso', 'skel', 'new-skel', 'hit', 'osso_WHOLE', 'skel_WHOLE', 'new-skel_WHOLE']
-            for i, elem in enumerate ([self.osso_distances,self.skel_distances,self.new_skel_distances, self.hit_distances, 
-                                       self.osso_WHOLE_distances, self.new_skel_WHOLE_distances, self.new_skel_WHOLE_distances]):
+            for i, elem in enumerate ([self.osso_distances,self.skel_distances, self.new_skel_distances, self.hit_distances, 
+                                       self.osso_WHOLE_distances, self.skel_WHOLE_distances, self.new_skel_WHOLE_distances]):
                 model = models[i]
                 pickle_path=os.path.join(self._output_folder,self._gender,self._sequence_id,'results',f"metrics_{type}_{model}.pickle")
                 if not os.path.exists(pickle_path) and model!='new-skel' or F:
@@ -257,7 +258,7 @@ class skeletonInference(object):
                 groundtruth.extend(self.gt_pcd[key])
         #    self.save_heatmap(all_distances, groundtruth)
         if type != 'skel_optim_distance':
-            self.print_save_table(data_struct, file_txt, file_csv, file_npz)
+            self.print_save_table(data_struct, file_txt, file_csv, file_npz, F)
         else:
             distance_skel_optim.to_csv(file_csv)
         
@@ -290,7 +291,7 @@ class skeletonInference(object):
         self.print_save_table(data_struct, file_txt, file_csv, file_npz)
 
     @staticmethod
-    def print_save_table(data_struct, file_txt, file_csv, file_npz):
+    def print_save_table(data_struct, file_txt, file_csv, file_npz, F: bool=False):
         # Print tabulate of data frame
         from tabulate import tabulate
         df = pd.DataFrame(data_struct)
@@ -312,7 +313,7 @@ class skeletonInference(object):
         df.to_csv(file_csv, sep='\t')
         file_txt.close()
         file_csv.close()
-        if(not os.path.exists(file_npz)):
+        if(not os.path.exists(file_npz) or F):
             # Save as npz
             np.savez(file_npz, *data_struct)
           

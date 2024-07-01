@@ -462,4 +462,4 @@ if __name__ == "__main__":
             generate_boxplot_joint_distance(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metrics[key], key=key)
     
 
-    generate_LATEX(metrics, args.output_folder, exclude, test_set)
+    #generate_LATEX(metrics, args.output_folder, exclude, test_set)
