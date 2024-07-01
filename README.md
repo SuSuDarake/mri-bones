@@ -94,6 +94,7 @@ make all
 - [ ] adjust dataloader path to access release structure - for all methods, call the same get_pc, get_skin_pc.... For input and output
 - [ ] Run hit with and without freeverts on test subjects
 - [ ] Merge validation into train once old results reproduced (or remove because we dont use validation set)
+- [ ] add links to data/pelvis_nosacrum_face_indices_female.pkl.. if needed
 
 # Data
 The data is available for download [HERE](link). For each subject, we release:
