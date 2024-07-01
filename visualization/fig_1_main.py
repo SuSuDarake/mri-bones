@@ -14,20 +14,13 @@ import numpy as np
 
 
 def get_pc_bones_colored(subject_fp, vis_only=False, uniform=False):
-
-
-    bones = ['Femur', 'Humerus', 'Pelvis','Radius-Ulna','Tibia-Fibula']
+    bones = ['Femur', 'Humerus', 'Pelvis', 'Radius-Ulna', 'Tibia-Fibula']
 
     pc_path = os.path.join(subject_fp, 'per_part_pc')
-
     Femur_dir = os.path.join(pc_path, 'Femur_pc.ply')
-
     Humerus_dir = os.path.join(pc_path, 'Humerus_pc.ply')
-
     Pelvis_dir = os.path.join(pc_path, 'Pelvis_pc.ply')
-
     Radius_Ulna_dir = os.path.join(pc_path, 'Radius-Ulna_pc.ply')
-
     Tibia_Fibula_dir = os.path.join(pc_path, 'Tibia-Fibula_pc.ply')
 
     # Load the point cloud files
