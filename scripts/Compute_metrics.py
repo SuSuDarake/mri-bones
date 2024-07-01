@@ -141,6 +141,12 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
             file_txt.write(table)
             print(table)
             file_txt.close()
+        
+        # Remove whole
+        df = df[df['model']!='ours_WHOLE']
+        df = df[df['model']!='SKEL_WHOLE']
+        df = df[df['model']!='OSSO_WHOLE']
+        df = df[df['model']!='HIT']
         # Boxplots
         ax = sns.boxplot(x="bone", 
                     y="distance",
