@@ -136,10 +136,11 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
                 showindex=True,
                 tablefmt="psql",
             )
-        file_txt = open(os.path.join(output_folder, f"metrics_reproduceable_{gender}.txt"), 'w')
-        file_txt.write(table)
-        print(table)
-        file_txt.close()
+        if(metric == 'mean'):
+            file_txt = open(os.path.join(output_folder, f"metrics_reproduceable_{gender}.txt"), 'w')
+            file_txt.write(table)
+            print(table)
+            file_txt.close()
         # Boxplots
         ax = sns.boxplot(x="bone", 
                     y="distance",
