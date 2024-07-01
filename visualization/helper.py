@@ -38,7 +38,8 @@ def save_snap(dir, subject_path, sid, gender, view='frontal', type='osso'):
     vis.create_window()
     vis.get_render_option().point_size = 2.3
 
-    vis.add_geometry(pc)
+    if not type == 'smpl':
+        vis.add_geometry(pc)
     vis.add_geometry(mesh)
 
     # Set camera to front view
