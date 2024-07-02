@@ -45,149 +45,149 @@ def interpret_p_value(p_value, alpha=0.05):
     else:
         return "Fail to reject the null hypothesis. There is no statistically significant difference."
 
+if __name__=='__main__':
+    root = "/morpheo-nas/varora/mounted/geyser/output_machann/"
+    genders = ['male', 'female']
+    methods = ['hit', 'osso', 'skel_skin_lin_regressor', 'skel']
+    male_paths = glob(os.path.join(root, 'male', '**', 'results'))
+    female_paths = glob(os.path.join(root, 'female', '**', 'results'))
 
-root = "/morpheo-nas/varora/mounted/geyser/output_machann/"
-genders = ['male', 'female']
-methods = ['hit', 'osso', 'skel_skin_lin_regressor', 'skel']
-male_paths = glob(os.path.join(root, 'male', '**', 'results'))
-female_paths = glob(os.path.join(root, 'female', '**', 'results'))
+    male_test_splits = os.path.join(root, 'hit_splits', 'male', 'test.txt')
+    female_test_splits = os.path.join(root, 'hit_splits', 'female', 'test.txt')
+    male_test_splits = "/home/varora/PythonProjects/mri-bones/joint_reg/data/v2/splits_hit/male/test.txt"
+    female_test_splits = "/home/varora/PythonProjects/mri-bones/joint_reg/data/v2/splits_hit/female/test.txt"
 
-male_test_splits = os.path.join(root, 'hit_splits', 'male', 'test.txt')
-female_test_splits = os.path.join(root, 'hit_splits', 'female', 'test.txt')
-male_test_splits = "/home/varora/PythonProjects/mri-bones/joint_reg/data/v2/splits_hit/male/test.txt"
-female_test_splits = "/home/varora/PythonProjects/mri-bones/joint_reg/data/v2/splits_hit/female/test.txt"
+    with open(male_test_splits, 'r+') as f:
+        male_test_sids = [line.rstrip() for line in f]
+    #male_test_sids = [line.split('male_')[1].split('.')[0] for line in male_test_sids]
 
-with open(male_test_splits, 'r+') as f:
-    male_test_sids = [line.rstrip() for line in f]
-#male_test_sids = [line.split('male_')[1].split('.')[0] for line in male_test_sids]
+    with open(female_test_splits, 'r+') as f:
+        female_test_sids = [line.rstrip() for line in f]
+    #female_test_sids = [line.split('male_')[1].split('.')[0] for line in female_test_sids]
 
-with open(female_test_splits, 'r+') as f:
-    female_test_sids = [line.rstrip() for line in f]
-#female_test_sids = [line.split('male_')[1].split('.')[0] for line in female_test_sids]
+    male = {}
+    osso = []
+    skel_skin_lin_regressor = []
+    hit = []
+    skel = []
 
-male = {}
-osso = []
-skel_skin_lin_regressor = []
-hit = []
-skel = []
+    print("Loading Males data.")
+    for idx, p in tqdm(enumerate(male_paths)):
+        sid = os.path.basename(os.path.dirname(p))
+        if sid not in male_test_sids:
+            continue
+        for m in methods:
+            f = os.path.join(p, f'metrics_distance_{m}_WHOLE.pickle')
+            if m == 'hit':
+                f = os.path.join(p, f'metrics_distance_{m}.pickle')
+            if m == 'skel_skin_lin_regressor':
+                f = os.path.join(p, f'metrics_distance_new-skel_WHOLE.pickle')
+            with open(f, 'rb') as pickle_file:
+                results = pickle.load(pickle_file)
+                if type(results) == dict:
+                    results = np.concatenate([v for _, v in results.items()])
+                mean = results.mean().item()
+                eval(m).append(mean)
 
-print("Loading Males data.")
-for idx, p in tqdm(enumerate(male_paths)):
-    sid = os.path.basename(os.path.dirname(p))
-    if sid not in male_test_sids:
-        continue
-    for m in methods:
-        f = os.path.join(p, f'metrics_distance_{m}_WHOLE.pickle')
-        if m == 'hit':
-            f = os.path.join(p, f'metrics_distance_{m}.pickle')
-        if m == 'skel_skin_lin_regressor':
-            f = os.path.join(p, f'metrics_distance_new-skel_WHOLE.pickle')
-        with open(f, 'rb') as pickle_file:
-            results = pickle.load(pickle_file)
-            if type(results) == dict:
-                results = np.concatenate([v for _, v in results.items()])
-            mean = results.mean().item()
-            eval(m).append(mean)
+    male['osso'] = np.asarray(osso)
+    male['skel_skin_lin_regressor'] = np.asarray(skel_skin_lin_regressor)
+    male['hit'] = np.asarray(hit)
+    male['skel'] = np.asarray(skel)
 
-male['osso'] = np.asarray(osso)
-male['skel_skin_lin_regressor'] = np.asarray(skel_skin_lin_regressor)
-male['hit'] = np.asarray(hit)
-male['skel'] = np.asarray(skel)
+    female = {}
+    osso = []
+    skel_skin_lin_regressor = []
+    hit = []
+    skel = []
 
-female = {}
-osso = []
-skel_skin_lin_regressor = []
-hit = []
-skel = []
+    print("Loading Females data.")
+    for idx, p in tqdm(enumerate(female_paths)):
+        sid = os.path.basename(os.path.dirname(p))
+        if sid not in female_test_sids:
+            continue
+        for m in methods:
+            f = os.path.join(p, f'metrics_distance_{m}_WHOLE.pickle')
+            if m == 'hit':
+                f = os.path.join(p, f'metrics_distance_{m}.pickle')
+            if m == 'skel_skin_lin_regressor':
+                f = os.path.join(p, f'metrics_distance_new-skel_WHOLE.pickle')
+            with open(f, 'rb') as pickle_file:
+                results = pickle.load(pickle_file)
+                if type(results) == dict:
+                    results = np.concatenate([v for _, v in results.items()])
+                mean = results.mean().item()
+                eval(m).append(mean)
 
-print("Loading Females data.")
-for idx, p in tqdm(enumerate(female_paths)):
-    sid = os.path.basename(os.path.dirname(p))
-    if sid not in female_test_sids:
-        continue
-    for m in methods:
-        f = os.path.join(p, f'metrics_distance_{m}_WHOLE.pickle')
-        if m == 'hit':
-            f = os.path.join(p, f'metrics_distance_{m}.pickle')
-        if m == 'skel_skin_lin_regressor':
-            f = os.path.join(p, f'metrics_distance_new-skel_WHOLE.pickle')
-        with open(f, 'rb') as pickle_file:
-            results = pickle.load(pickle_file)
-            if type(results) == dict:
-                results = np.concatenate([v for _, v in results.items()])
-            mean = results.mean().item()
-            eval(m).append(mean)
+    female['osso'] = np.asarray(osso)
+    female['skel_skin_lin_regressor'] = np.asarray(skel_skin_lin_regressor)
+    female['hit'] = np.asarray(hit)
+    female['skel'] = np.asarray(skel)
 
-female['osso'] = np.asarray(osso)
-female['skel_skin_lin_regressor'] = np.asarray(skel_skin_lin_regressor)
-female['hit'] = np.asarray(hit)
-female['skel'] = np.asarray(skel)
-
-manual = False
-print("###########")
-print("For MALES:")
-print("###########")
-print()
-p_males = {}
-for m in methods:
-    if m == 'skel_skin_lin_regressor':
-        continue
-    sample1 = male['skel_skin_lin_regressor']
-    sample2 = male[m]
-
-    t_stat, p_value = stats.ttest_rel(sample1, sample2)
-    #t_stat, p_value = stats.wilcoxon(sample1, sample2)
-
-    # Calculate the differences between paired observations
-    differences = sample1 - sample2
-
-    if manual:
-        t_score = calculate_t_score(sample1, sample2)
-        df = calculate_degrees_of_freedom(sample1, sample2)
-        p_value = calculate_p_value(t_score, df)
-
-    p_males[m] = p_value
-
-    result = interpret_p_value(p_value)
-    print(f"p-value for skel_skin_lin_regressor and {m}:", p_value)
-    print(result)
+    manual = False
+    print("###########")
+    print("For MALES:")
+    print("###########")
     print()
+    p_males = {}
+    for m in methods:
+        if m == 'skel_skin_lin_regressor':
+            continue
+        sample1 = male['skel_skin_lin_regressor']
+        sample2 = male[m]
 
-    # Visual inspection: histogram and density plot
-    plt.hist(differences, bins=20)
-    plt.title(f"Histogram of Differences Males {m}")
-    plt.show()
+        t_stat, p_value = stats.ttest_rel(sample1, sample2)
+        #t_stat, p_value = stats.wilcoxon(sample1, sample2)
 
-    plt.plot(np.sort(differences), np.linspace(0, 1, len(differences), endpoint=False))
-    plt.title(f"Density Plot of Differences Males {m}")
-    plt.show()
+        # Calculate the differences between paired observations
+        differences = sample1 - sample2
 
-    # Shapiro-Wilk test for normality
-    #stat, p = stats.shapiro(differences)
-    #print("Shapiro-Wilk test: statistic=%.3f, p=%.3f" % (stat, p))
+        if manual:
+            t_score = calculate_t_score(sample1, sample2)
+            df = calculate_degrees_of_freedom(sample1, sample2)
+            p_value = calculate_p_value(t_score, df)
 
-print("#############")
-print("For FEMALES:")
-print("#############")
-print()
-p_females = {}
-for m in methods:
-    if m == 'skel_skin_lin_regressor':
-        continue
-    sample1 = female['skel_skin_lin_regressor']
-    sample2 = female[m]
+        p_males[m] = p_value
 
-    t_stat, p_value = stats.ttest_rel(sample1, sample2)
-    #t_stat, p_value = stats.wilcoxon(sample1, sample2)
+        result = interpret_p_value(p_value)
+        print(f"p-value for skel_skin_lin_regressor and {m}:", p_value)
+        print(result)
+        print()
 
-    if manual:
-        t_score = calculate_t_score(sample1, sample2)
-        df = calculate_degrees_of_freedom(sample1, sample2)
-        p_value = calculate_p_value(t_score, df)
+        # Visual inspection: histogram and density plot
+        plt.hist(differences, bins=20)
+        plt.title(f"Histogram of Differences Males {m}")
+        plt.show()
 
-    p_females[m] = p_value
+        plt.plot(np.sort(differences), np.linspace(0, 1, len(differences), endpoint=False))
+        plt.title(f"Density Plot of Differences Males {m}")
+        plt.show()
 
-    result = interpret_p_value(p_value)
-    print(f"p-value for skel_skin_lin_regressor and {m}:", p_value)
-    print(result)
+        # Shapiro-Wilk test for normality
+        #stat, p = stats.shapiro(differences)
+        #print("Shapiro-Wilk test: statistic=%.3f, p=%.3f" % (stat, p))
+
+    print("#############")
+    print("For FEMALES:")
+    print("#############")
     print()
+    p_females = {}
+    for m in methods:
+        if m == 'skel_skin_lin_regressor':
+            continue
+        sample1 = female['skel_skin_lin_regressor']
+        sample2 = female[m]
+
+        t_stat, p_value = stats.ttest_rel(sample1, sample2)
+        #t_stat, p_value = stats.wilcoxon(sample1, sample2)
+
+        if manual:
+            t_score = calculate_t_score(sample1, sample2)
+            df = calculate_degrees_of_freedom(sample1, sample2)
+            p_value = calculate_p_value(t_score, df)
+
+        p_females[m] = p_value
+
+        result = interpret_p_value(p_value)
+        print(f"p-value for skel_skin_lin_regressor and {m}:", p_value)
+        print(result)
+        print()

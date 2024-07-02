@@ -12,6 +12,7 @@ from tabulate import tabulate
 import pandas as pd
 from datetime import datetime
 import pickle
+import json
 import torch
 import numpy as np
 from mri_bones.core.skeleton_inf import skeletonInference
@@ -55,9 +56,13 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         start_id = 0
     if type(optim_config) == str:
         optim_config = [optim_config]
-    for job in full_list[start_id:]:
+    for job in full_list[start_id:]: # TODO
+        
         if job.sequence_id not in os.listdir(os.path.join(output_folder,job.gender)):
             continue
+        if job.sequence_id not in test_set:
+            continue
+        
         sequence_id_, gender_ = job.sequence_id, job.gender
         
         if gender_ == 'female':
@@ -77,231 +82,264 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
                 continue
             if metric == 'skel_optim_distance' and os.path.exists(skel_inf.get_metric_file_path(metric, gender_, sequence_id_,'csv')) and not force_recompute:
                 continue
-            if (metric == 'distance' or metric == 'joint_distance') and sequence_id_ not in test_set:
-                continue
-		
-            if metric == 'distance' or metric == 'joint_distance':
-                skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config, hit_path = hit_path, models_to_test = models_to_test)
-            else:
-                skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config, hit_path = hit_path, models_to_test = [])
 
-def generate_boxplots(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, test_set = None, models_to_test = [], device='cpu'):
+            skel_inf.compute_metrics(type=metric, F=force_recompute, optim_config = optim_config, hit_path = hit_path)
+    
+def compute_pvalues(dataset_path: str, output_path: str):
+    from visualization.pvalues import interpret_p_value, calculate_degrees_of_freedom, calculate_p_value, calculate_t_score    
+    from scipy.stats import t
+    from scipy import stats
+
+    genders = ['male', 'female']
+    methods = ['hit', 'osso', 'skel_skin_lin_regressor', 'skel']
+    male_paths = glob(os.path.join(output_path, 'male', '**', 'results'))
+    female_paths = glob(os.path.join(output_path, 'female', '**', 'results'))
+
+    male_test_splits = os.path.join(dataset_path,'male', 'test.txt')
+    female_test_splits = os.path.join(dataset_path,'female', 'test.txt')
+
+    with open(male_test_splits, 'r+') as f:
+        male_test_sids = [line.rstrip() for line in f]
+    #male_test_sids = [line.split('male_')[1].split('.')[0] for line in male_test_sids]
+
+    with open(female_test_splits, 'r+') as f:
+        female_test_sids = [line.rstrip() for line in f]
+    #female_test_sids = [line.split('male_')[1].split('.')[0] for line in female_test_sids]
+
+    male = {}
+    osso = []
+    skel_skin_lin_regressor = []
+    hit = []
+    skel = []
+
+    print("Loading Males data.")
+    for idx, p in tqdm(enumerate(male_paths)):
+        sid = os.path.basename(os.path.dirname(p))
+        if sid not in male_test_sids:
+            continue
+        for m in methods:
+            f = os.path.join(p, f'metrics_distance_{m}_WHOLE.pickle')
+            if m == 'hit':
+                f = os.path.join(p, f'metrics_distance_{m}.pickle')
+            if m == 'skel_skin_lin_regressor':
+                f = os.path.join(p, f'metrics_distance_new-skel_WHOLE.pickle')
+            with open(f, 'rb') as pickle_file:
+                results = pickle.load(pickle_file)
+                if type(results) == dict:
+                    results = np.concatenate([v for _, v in results.items()])
+                mean = results.mean().item()
+                eval(m).append(mean)
+
+    male['osso'] = np.asarray(osso)
+    male['skel_skin_lin_regressor'] = np.asarray(skel_skin_lin_regressor)
+    male['hit'] = np.asarray(hit)
+    male['skel'] = np.asarray(skel)
+
+    female = {}
+    osso = []
+    skel_skin_lin_regressor = []
+    hit = []
+    skel = []
+
+    print("Loading Females data.")
+    for idx, p in tqdm(enumerate(female_paths)):
+        sid = os.path.basename(os.path.dirname(p))
+        if sid not in female_test_sids:
+            continue
+        for m in methods:
+            f = os.path.join(p, f'metrics_distance_{m}_WHOLE.pickle')
+            if m == 'hit':
+                f = os.path.join(p, f'metrics_distance_{m}.pickle')
+            if m == 'skel_skin_lin_regressor':
+                f = os.path.join(p, f'metrics_distance_new-skel_WHOLE.pickle')
+            with open(f, 'rb') as pickle_file:
+                results = pickle.load(pickle_file)
+                if type(results) == dict:
+                    results = np.concatenate([v for _, v in results.items()])
+                mean = results.mean().item()
+                eval(m).append(mean)
+
+    female['osso'] = np.asarray(osso)
+    female['skel_skin_lin_regressor'] = np.asarray(skel_skin_lin_regressor)
+    female['hit'] = np.asarray(hit)
+    female['skel'] = np.asarray(skel)
+
+    manual = False
+    print("###########")
+    print("For MALES:")
+    print("###########")
+    print()
+    p_males = {}
+    for m in methods:
+        if m == 'skel_skin_lin_regressor':
+            continue
+        sample1 = male['skel_skin_lin_regressor']
+        sample2 = male[m]
+
+        t_stat, p_value = stats.ttest_rel(sample1, sample2)
+        #t_stat, p_value = stats.wilcoxon(sample1, sample2)
+
+        # Calculate the differences between paired observations
+        differences = sample1 - sample2
+
+        if manual:
+            t_score = calculate_t_score(sample1, sample2)
+            df = calculate_degrees_of_freedom(sample1, sample2)
+            p_value = calculate_p_value(t_score, df)
+
+        p_males[m] = p_value
+
+        result = interpret_p_value(p_value)
+        print(f"p-value for skel_skin_lin_regressor and {m}:", p_value)
+        print(result)
+        print()
+
+        # Visual inspection: histogram and density plot
+        plt.hist(differences, bins=20)
+        plt.title(f"Histogram of Differences Males {m}")
+        plt.show()
+
+        plt.plot(np.sort(differences), np.linspace(0, 1, len(differences), endpoint=False))
+        plt.title(f"Density Plot of Differences Males {m}")
+        plt.show()
+
+        # Shapiro-Wilk test for normality
+        #stat, p = stats.shapiro(differences)
+        #print("Shapiro-Wilk test: statistic=%.3f, p=%.3f" % (stat, p))
+
+    print("#############")
+    print("For FEMALES:")
+    print("#############")
+    print()
+    p_females = {}
+    for m in methods:
+        if m == 'skel_skin_lin_regressor':
+            continue
+        sample1 = female['skel_skin_lin_regressor']
+        sample2 = female[m]
+
+        t_stat, p_value = stats.ttest_rel(sample1, sample2)
+        #t_stat, p_value = stats.wilcoxon(sample1, sample2)
+
+        if manual:
+            t_score = calculate_t_score(sample1, sample2)
+            df = calculate_degrees_of_freedom(sample1, sample2)
+            p_value = calculate_p_value(t_score, df)
+
+        p_females[m] = p_value
+
+        result = interpret_p_value(p_value)
+        print(f"p-value for skel_skin_lin_regressor and {m}:", p_value)
+        print(result)
+        print()
+    with open(os.path.join(output_path, 'pvalues_male.json'), 'w') as fp:
+        json.dump(p_males, fp)
+    with open(os.path.join(output_path, 'pvalues_female.json'), 'w') as fp:
+        json.dump(p_females, fp)    
+
+     
+def generate_boxplots(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu', test_set=None):
     
     # Parse for each gender
     data = {'male': [], 'female': []}
     for gender in ['female', 'male']:
-        if gender == 'female':
-            models_to_test = ['osso', 'skel', 'skel_dj_female_lin_regressor']
-        else:
-            models_to_test = ['osso', 'skel', 'skel_dj_male_lin_regressor']
-        list_of_sids = sorted(os.listdir(os.path.join(dataset_path, gender)))
+        list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
         # Initialize metrics
-        
-        for sid in list_of_sids:
-            if not os.path.isdir(os.path.join(dataset_path, gender, sid)):
-                continue
-            if(exclude is not None):
-                if sid in exclude:
-                    continue
-            if sid not in os.listdir(os.path.join(output_folder,gender)):
-                continue
-            if test_set is not None:
-                if sid not in test_set:
-                    continue
-            # Set Up skeleton inference
-            just_fit_skel = True
-            skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                        debug, gender, just_fit_skel, device = device,)
-                    
-                   
-            distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
-            for j,model in enumerate(models_to_test):
-                if key == 'distance':
-                    for i,bone in enumerate(colour_bones):            
-                            
-                        data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),distances.columns.str.contains(metric)].values[0][0],
-                                                'model': model,
-                                                'bone': bone, })
-                elif key == 'joint_distance':
-                    if model == 'osso':
+        for j,model in enumerate(['osso', 'skel','new-skel', 'hit', 'osso_whole', 'skel_whole', 'new-skel_whole']):
+            for i,bone in enumerate(colour_bones):
+                for sid in list_of_sids:
+                    if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
                         continue
-                    data[gender].append({'distance':distances.loc[(distances['model']==model),metric].values[0],
-                                            'model': model,
-                                            'bone': 'joints', })
+                    if(exclude is not None):
+                        if sid in exclude:
+                            continue
+                    if sid not in os.listdir(os.path.join(output_folder,gender)):
+                        continue
+                    if sid not in test_set:
+                        continue
+                    # Set Up skeleton inference
+                    just_fit_skel = True
+                    skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
+                                                debug, gender, just_fit_skel, device,)
+                    
+                    try:
+                        distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
+                        
+                        
+                        data[gender].append({'distance':distances.loc[(distances['bone']==bone)&(distances['model']==model),distances.columns.str.contains(metric)].values[0][0],
+                                             'model': model,
+                                              'bone': bone, })
+                        
+                    except Exception as e:
+                        print(f" Bone {bone} from subject {sid} from {gender} skipped!")
+                        #print(traceback.format_exc())
         df=pd.DataFrame(data[gender])
         df['model']=df['model'].str.upper()
-        df['model']=df['model'].str.replace('SKEL_SKIN_LIN_REGRESSOR','OURS')
+        df['model']=df['model'].str.replace('NEW-SKEL','ours')
         # print(tabulate(df, headers='keys', tablefmt='psql'))
         # df=pd.concat([df,pd.DataFrame(data['female'])]).reset_index(drop=True)
-
-        pvalues = False
-
-        ############################################################################
-        if pvalues:
-            
-
-
-            # Step 5: Interpret the p-value
-            def interpret_p_value(p_value, alpha=0.05):
-                if p_value < alpha:
-                    return "Reject the null hypothesis. There is a statistically significant difference."
-                else:
-                    return "Fail to reject the null hypothesis. There is no statistically significant difference."
-
-
-            root = output_folder
-            genders = ['male', 'female']
-            methods = [ 'osso', 'skel_skin_lin_regressor', 'skel']#, 'refined_data']
-            male_paths = glob(os.path.join(root, 'male', '**', 'results'))
-            female_paths = glob(os.path.join(root, 'female', '**', 'results'))
-            
-            male_test_splits = os.path.join('joint_reg','data','v2','refined_hit_splits','male', 'test.txt')
-            female_test_splits = os.path.join('joint_reg','data','v2','refined_hit_splits', 'female', 'test.txt')
-
-            with open(male_test_splits, 'r+') as f:
-                male_test_sids = [line.rstrip() for line in f]
-
-            with open(female_test_splits, 'r+') as f:
-                female_test_sids = [line.rstrip() for line in f]
-
-            male = {}
-            for m in methods:
-                tibia = []
-                pelvis = []
-                femur = []
-                radius = []
-                humerus = []
-                for idx, p in enumerate(male_paths):
-                    sid = os.path.basename(os.path.dirname(p))
-                    if sid not in male_test_sids:
-                        continue
-                    f = os.path.join(p, f'metrics_bone_distances_{m}.pickle')
-                    with open(f, 'rb') as pickle_file:
-                        results = pickle.load(pickle_file)
-                    tibia.append(np.asarray(results['Tibia-Fibula']).mean())
-                    pelvis.append(np.asarray(results['Pelvis']).mean())
-                    femur.append(np.asarray(results['Femur']).mean())
-                    radius.append(np.asarray(results['Radius-Ulna']).mean())
-                    humerus.append(np.asarray(results['Humerus']).mean())
-                male[m] = {
-                    'Tibia-Fibula': np.asarray(tibia),
-                    'Pelvis': np.asarray(pelvis),
-                    'Femur': np.asarray(femur),
-                    'Radius-Ulna': np.asarray(radius),
-                    'Humerus': np.asarray(humerus)
-                }
-
-            print("###########")
-            print("For MALES:")
-            print("###########")
-            print()
-            p_males = {}
-            for m in methods:
-                if m == 'skel_skin_lin_regressor':
-                    continue
-                sample1 = male['skel_skin_lin_regressor']
-                sample2 = male[m]
-                print("##############################################################")
-                print(f"p-values for each bone for skel_skin_lin_regressor and {m}:")
-                for bone in ['Tibia-Fibula', 'Pelvis', 'Femur', 'Radius-Ulna', 'Humerus']:
-                    #t_stat, p_value = stats.ttest_rel(sample1, sample2)
-                    t_stat, p_value = stats.wilcoxon(sample1[bone], sample2[bone])
-                    #p_males[m] = p_value
-                    result = interpret_p_value(p_value)
-                    print(f"{bone}: {p_value}")
-                    print(result)
-                    print()
-                print("##############################################################")
-                print()
-                print()
-
-            female = {}
-            for m in methods:
-                tibia = []
-                pelvis = []
-                femur = []
-                radius = []
-                humerus = []
-                for idx, p in enumerate(female_paths):
-                    sid = os.path.basename(os.path.dirname(p))
-                    if sid not in female_test_sids:
-                        continue
-                    f = os.path.join(p, f'metrics_bone_distances_{m}.pickle')
-                    with open(f, 'rb') as pickle_file:
-                        results = pickle.load(pickle_file)
-                    tibia.append(np.asarray(results['Tibia-Fibula']).mean())
-                    pelvis.append(np.asarray(results['Pelvis']).mean())
-                    femur.append(np.asarray(results['Femur']).mean())
-                    radius.append(np.asarray(results['Radius-Ulna']).mean())
-                    humerus.append(np.asarray(results['Humerus']).mean())
-                female[m] = {
-                    'Tibia-Fibula': np.asarray(tibia),
-                    'Pelvis': np.asarray(pelvis),
-                    'Femur': np.asarray(femur),
-                    'Radius-Ulna': np.asarray(radius),
-                    'Humerus': np.asarray(humerus)
-                }
-
-            print("###########")
-            print("For FEMALES:")
-            print("###########")
-            print()
-            for m in methods:
-                if m == 'skel_skin_lin_regressor':
-                    continue
-                sample1 = female['skel_skin_lin_regressor']
-                sample2 = female[m]
-                print("##############################################################")
-                print(f"p-values for each bone for skel_skin_lin_regressor and {m}:")
-                for bone in ['Tibia-Fibula', 'Pelvis', 'Femur', 'Radius-Ulna', 'Humerus']:
-                    #t_stat, p_value = stats.ttest_rel(sample1, sample2)
-                    t_stat, p_value = stats.wilcoxon(sample1[bone], sample2[bone])
-                    #p_males[m] = p_value
-                    result = interpret_p_value(p_value)
-                    print(f"{bone}: {p_value}")
-                    print(result)
-                    print()
-                print("##############################################################")
-                print()
-                print()
-        ############################################################################
-
-
-        sns.set_theme(style="darkgrid")
+        sns.set(style="darkgrid")
+        print(metric); print(gender); print(df.groupby('model').describe())
+        # Save table
+        from tabulate import tabulate
+        table = tabulate(
+                df.groupby('model').describe(),
+                headers=df.groupby('model').describe().columns,
+                floatfmt=".5f",
+                showindex=True,
+                tablefmt="psql",
+            )
+        if(metric == 'mean'):
+            file_txt = open(os.path.join(output_folder, f"metrics_reproduceable_{gender}.txt"), 'w')
+            file_txt.write(table)
+            print(table)
+            file_txt.close()
+        
+        # Remove whole
+        df = df[df['model']!='ours_WHOLE']
+        df = df[df['model']!='SKEL_WHOLE']
+        df = df[df['model']!='OSSO_WHOLE']
+        df = df[df['model']!='HIT']
+        
+        # Pvalues
+        json_file_female = os.path.join(output_folder, 'pvalues_female.json')
+        json_file_male = os.path.join(output_folder, 'pvalues_male.json')
+        p_male = json.load(open(json_file_male, 'r'))
+        p_female = json.load(open(json_file_female, 'r'))
+        
+        def convert_pvalue_to_asterisks(pvalue):
+            if pvalue <= 0.0001:
+                return "****"
+            elif pvalue <= 0.001:
+                return "***"
+            elif pvalue <= 0.01:
+                return "**"
+            elif pvalue <= 0.05:
+                return "*"
+            return "ns"
+        
+        # Boxplots
         ax = sns.boxplot(x="bone", 
                     y="distance",
                     hue="model", 
-                    palette=["r", "b", "g", "y"],
+                    palette=["r", "b", "g"],
                     data=df,
                     width=0.6,
                     showmeans=False,
-                    showfliers=True)
-        
-        #################################################################################################
-        if pvalues:
-            if gender == 'female':
-                df_female = pd.DataFrame({k.upper(): v for k, v in female.items()})
-                ax, test_results = add_stat_annotation(ax, data=df_female, x="bone", y=f"distance",
-                                            box_pairs=[ ("OSSO", "OURS"), ("SKEL", "OURS")],
-                                            test='Mann-Whitney', text_format='star', loc='outside', verbose=2)
-            else :
-                df_male = pd.DataFrame({k.upper(): v for k, v in male.items()})
-                ax, test_results = add_stat_annotation(ax, data=df_male, x="bone", y=f"distance",
-                                            box_pairs=[("HIT", "OURS"), ("OSSO", "OURS"), ("SKEL", "OURS")],
-                                            test='Mann-Whitney', text_format='star', loc='outside', verbose=2)
-        ##################################################################################################
+                    showfliers=False)
 
         # Add a title
         plt.title(f"Box Plot of OSSO/SKEL prediction {key} to GT for {gender}")
 
         # Add labels to the axes
-        plt.ylabel(f"{metric.capitalize()} distance in mm")
+        plt.ylabel(f"Distance {metric} in (mm)")
         plt.xlabel("Bone groups")
         # Sometimes ou just love Python for doing unhinged stuff like this!
         #[plt.vlines(x=x+.5, ymin=df['distance'].min(), ymax=df['distance'].max(), colors='green', ls=':', lw=2,) for x in ax.get_xticks()]
         plt.savefig(os.path.join(output_folder,f"{key}_{gender}_{metric}.pdf"), format="pdf", bbox_inches="tight")
         #plt.show()
         plt.clf()
+
 
 def generate_boxplots_skel_optim(dataset_path,  output_folder, metric, key='',description='', threads=1, debug=False,  exclude= None, device='cpu'):
     data = {'male': [], 'female': []}
@@ -385,7 +423,7 @@ def generate_LATEX(metrics, output_folder, exclude, test_set, models_to_test, hi
         else:
             model = 'skel_dj_male_lin_regressor'
         for patient in sorted(os.listdir(os.path.join(output_folder, gender))):
-            if not os.path.isdir(os.path.join(output_folder, gender, patient)):
+            if not os.path.isdir(os.path.join(output_folder, gender)):
                  continue
             if f"metrics_{metric}_{model}.pickle" not in os.listdir(os.path.join(output_folder,gender,patient,'results'))  and metric != 'mean_distances':
                 continue
@@ -553,6 +591,7 @@ if __name__ == "__main__":
     # TODO : DOCUMENTATION on everything
     parser.add_argument("--dataset_path", "-p", type=str, required=True)
     parser.add_argument("--sequence_id", "-sid", type=str, required=True)
+    #parser.add_argument("--path_skelpp", "-skel_pp", type=str, required=False)
     parser.add_argument('-F', '--force_recompute', action='store_true',required=False)
     parser.add_argument("--output_folder", "-o", type=str, default='./output', required=False)
     parser.add_argument("--optim_config", "-oc", type=str, default='results_optim_JointsDisplacement', nargs='+',required=False)
@@ -568,14 +607,15 @@ if __name__ == "__main__":
     parser.add_argument("--metrics", "-m", type=str, default='distance', nargs='+',required=False, choices = ['distance', 'skel_optim_distance', 'joint_distance'])
     args = parser.parse_args()
 
-    with open(os.path.join('data_processing','data','blacklist.txt'),'r') as file:
+    with open(os.path.join('data','blacklist.txt'),'r') as file:
         exclude = file.read()
         exclude = exclude.split('\n')
-    with open(os.path.join('joint_reg','data','v2','splits','male', 'test.txt'),'r') as file:
+    with open(os.path.join(args.dataset_path,'male', 'test.txt'),'r') as file:
         test_set = file.read()
         test_set = test_set.split('\n')
-    with open(os.path.join('joint_reg','data','v2','splits', 'female', 'test.txt'),'r') as file:
+    with open(os.path.join(args.dataset_path,'female', 'test.txt'),'r') as file:
         test_set.extend(file.read().split('\n'))
+
     # Store the name of the dataframe columns of interest
     metric_name = {'distance':['mean', 'max', 'std', 'median'], 'skel_optim_distance':['mean','max'], 'joint_distance':['Distance']}
     metrics_list = {}
@@ -585,21 +625,27 @@ if __name__ == "__main__":
     for i in m:
         metrics_list[i]= metric_name[i]
     del args.metrics #Remove useless metrics now that the variable is assigned in a dictionnary
+    metrics = {'distance':['mean', 'max', 'std', 'median']}
     # DO NOT PUT HIT IN LIST OF MODELS TO TEST, only specify the HIT data path in script call
-    models_to_test = ['osso', 'skel', 'skel_skin_lin_regressor'] #['osso', 'skel', 'skel_skin_lin_regressor',  ] # 'refined_data' Regular models to test with the name of the folder in which they can be found for the distance metric
+    #models_to_test = ['osso', 'skel', 'skel_skin_lin_regressor'] #['osso', 'skel', 'skel_skin_lin_regressor',  ] # 'refined_data' Regular models to test with the name of the folder in which they can be found for the distance metric
     # Add device
     #device = 'cpu'
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
     compute_metrics = True
     if compute_metrics:
-        main(**vars(args), device=device, metrics_list = metrics_list.keys(),test_set=test_set, models_to_test = models_to_test)
+        main(**vars(args), device=device, metrics_list = metrics_list.keys(),test_set=test_set,)
     
-    for key in metrics_list.keys():
-        if key == 'distance' or key == 'joint_distance':
-            for metric in metrics_list[key]:
-                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, test_set=test_set, models_to_test=models_to_test, device=device, metric=metric, key=key)
+    for key in metrics.keys():
+        if key == 'distance':
+            for metric in metrics[key]:
+                json_file_female = os.path.join(args.output_folder, 'pvalues_female.json')
+                json_file_male = os.path.join(args.output_folder, 'pvalues_male.json')
+                if(os.path.exists(json_file_male) and os.path.exists(json_file_female) and not args.force_recompute or True):
+                    compute_pvalues(dataset_path=args.dataset_path, output_path=args.output_folder)
+                generate_boxplots(dataset_path = args.dataset_path,output_folder=args.output_folder, exclude=exclude, device=device, metric=metric, key=key,test_set=test_set)
         elif key ==  'skel_optim_distance':
             for metric in metrics_list[key]:
                 generate_boxplots_skel_optim(dataset_path = args.dataset_path,output_folder=args.output_folder,  exclude=exclude, device=device, metric=metric, key=key)
 
-    generate_LATEX(metrics_list, args.output_folder, exclude, test_set, models_to_test, args.hit_path)
+    #generate_LATEX(metrics_list, args.output_folder, exclude, test_set, models_to_test, args.hit_path)
+
