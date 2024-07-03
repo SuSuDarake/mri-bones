@@ -18,7 +18,7 @@ def save_skelJ_pc(subject_path, sid, gender):
     os.makedirs(dir, exist_ok=True)
     print(sid)
 
-    save_snap(dir, subject_path, sid, gender, view='frontal', type='skelJ')
+    save_snap(dir, subject_path, sid, gender, view='frontal', type='skel_mri')
 
 
 if __name__ == '__main__':
@@ -42,11 +42,14 @@ if __name__ == '__main__':
     with open('./../data/splits/male/test.txt', 'r') as f:
         test_sids_male = f.read().splitlines()
 
-    female_sids5 = test_sids_female[:2]
-    male_sids5 = test_sids_male[:2]
+    female_sids5 = test_sids_female
+    male_sids5 = test_sids_male
 
     test_sids = female_sids5 + male_sids5
 
+    figs = ['NASI_3277_MD', 'TULIP00_1812_SS', 'PLIS_3074_AL', 'MS695']
+
+    test_sids = [sid for sid in test_sids if sid in figs]
     sid_paths = get_subject_paths(config['data_release'], test_sids)
 
     print(sid_paths)

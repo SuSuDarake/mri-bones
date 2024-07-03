@@ -19,20 +19,20 @@ def save_skel_osso_skelJ_hit_pc(subject_path, sid, gender):
     os.makedirs(dir, exist_ok=True)
     print(sid)
 
-    save_snap(dir, subject_path, sid, gender, view='frontal', type='osso')
-    save_snap(dir, subject_path, sid, gender, view='lateral', type='osso')
+    #save_snap(dir, subject_path, sid, gender, view='frontal', type='osso')
+    #save_snap(dir, subject_path, sid, gender, view='lateral', type='osso')
 
-    save_snap(dir, subject_path, sid, gender, view='frontal', type='skel')
-    save_snap(dir, subject_path, sid, gender, view='lateral', type='skel')
+    #save_snap(dir, subject_path, sid, gender, view='frontal', type='skel')
+    #save_snap(dir, subject_path, sid, gender, view='lateral', type='skel')
 
-    save_snap(dir, subject_path, sid, gender, view='frontal', type='skelJ')
-    save_snap(dir, subject_path, sid, gender, view='lateral', type='skelJ')
+    #save_snap(dir, subject_path, sid, gender, view='frontal', type='skelJ')
+    #save_snap(dir, subject_path, sid, gender, view='lateral', type='skelJ')
 
-    save_snap(dir, subject_path, sid, gender, view='frontal', type='smpl')
-    save_snap(dir, subject_path, sid, gender, view='lateral', type='smpl')
+    #save_snap(dir, subject_path, sid, gender, view='frontal', type='smpl')
+    #save_snap(dir, subject_path, sid, gender, view='lateral', type='smpl')
 
-    #save_snap(dir, subject_path, sid, gender, view='frontal', type='hit')
-    #save_snap(dir, subject_path, sid, gender, view='lateral', type='hit')
+    save_snap(dir, subject_path, sid, gender, view='frontal', type='hit')
+    save_snap(dir, subject_path, sid, gender, view='lateral', type='hit')
 
 
 if __name__ == '__main__':
@@ -58,6 +58,8 @@ if __name__ == '__main__':
     sid_paths = test_sids
 
     print(sid_paths)
+
+    figs = ['03265', '03344']
 
     pbar = tqdm(sid_paths, total=len(all_subject_fps))
     for segmented_subject_path in pbar:

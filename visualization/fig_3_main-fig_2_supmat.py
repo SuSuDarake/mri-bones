@@ -15,7 +15,7 @@ import open3d as o3d
 
 def save_skel_osso_skelJ_hit_pc(subject_path, sid, gender):
     #dir = "/home/varora/PythonProjects/mri-bones/miccai_figs/fig_6_supmat_mpi"
-    dir = "/home/varora/PythonProjects/mri-bones/miccai_figs/tmp/fig3_main"
+    dir = "/home/varora/PythonProjects/mri-bones/miccai_figs/tmp/fig2_supmat"
     os.makedirs(dir, exist_ok=True)
     print(sid)
 
@@ -56,10 +56,16 @@ if __name__ == '__main__':
     with open('./../data/splits/male/test.txt', 'r') as f:
         test_sids_male = f.read().splitlines()
 
-    female_sids5 = test_sids_female[:1]
-    male_sids5 = test_sids_male[:1]
+    female_sids5 = test_sids_female
+    male_sids5 = test_sids_male
 
     test_sids = female_sids5 + male_sids5
+
+
+    figs = ['GKF_TSneu_', 'NASI_3394_JW'] # main
+    figs = ['TULIP00_1812_SS', 'NASI_3277_MD'] # supmat
+
+    test_sids = [sid for sid in test_sids if sid in figs]
 
     sid_paths = get_subject_paths(config['data_release'], test_sids)
 

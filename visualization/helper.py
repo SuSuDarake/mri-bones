@@ -13,7 +13,7 @@ import open3d as o3d
 def save_snap(dir, subject_path, sid, gender, view='frontal', type='osso'):
     pc = get_pc_bones_colored(subject_path)
 
-    assert type in ['osso', 'skel', 'hit', 'smpl', "skelJ"]
+    assert type in ['osso', 'skel', 'hit', 'smpl', "skelJ", "skel_mri"]
     assert view in ['frontal', 'lateral']
 
     save_path = os.path.join(dir, f"{sid}_{type}_{view}.png")
@@ -26,6 +26,8 @@ def save_snap(dir, subject_path, sid, gender, view='frontal', type='osso'):
         mesh_path = os.path.join(subject_path, 'mri_smpl.ply')
     elif type == 'skelJ':
         mesh_path = os.path.join(subject_path, "skel_j.ply")
+    elif type == 'skel_mri':
+        mesh_path = os.path.join(subject_path, "skel_mri.ply")
     elif type == 'hit':
         mesh_path = os.path.join(subject_path, "hit.ply")
 
