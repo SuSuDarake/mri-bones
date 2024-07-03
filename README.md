@@ -280,25 +280,44 @@ python scripts/Compute_metrics.py -p PATH_TO_DATASET -sid all -g None -o path_yo
 
 ### Visualize
 These scripts produce the figures and tables of the paper. Figures are stored in the folder TODO
-#### Figure 1
+#### Figure 1 in main 
 ```
 python visualization/fig_1_main.py
 ```
 
-####  Figure 1 left
+####  Figure 2 right in main
 ```
-python
+python visualization/fig_2_right_main.py
 ```
-#### Figure 2
+
+#### Figure 3 main / Figure 2 supmat
 ```
-python
+python visualization/fig_3_main-fig_2_supmat.py
+```
+
+#### Figure 5 main
+```
+python visualization/fig_5_main.py
+```
+
+#### Figure 3 supmat
+```
+python visualization/fig_3_supmat.py
 ```
 
 # Acknowledgements
 Apache 2.0
 
 # Citation
-Apache 2.0
+```
+@inproceedings{MICCAI:2024,
+  title = {On predicting 3D bone locations inside the human body},
+  author = {Dakri, Abdelmouttaleb and Arora, Vaibhav and Challier, Léo and Keller, Marilyn and and Black, Michael J. and Pujades, Sergi},   
+  booktitle = {26th International Conference on Medical Image Computing and Computer Assisted Intervention (MICCAI)},
+  month = oct,
+  year = {2024},
+  month_numeric = {NA}}
+```
 
 # License
 Apache 2.0
