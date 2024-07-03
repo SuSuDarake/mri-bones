@@ -272,9 +272,11 @@ python scripts/launch_osso_skel_smpl.py -p [INPUT-DATA-ROOT] -sid all -g None -o
 
 ### Compute Metrics
 Compute metrics with the addition of the optimized bones as a model:
+
 ```bash
-python scripts/compute_skel_metrics.py -p .PATH_TO_DATASET -g None -sid all -o path_yo_output_folder -F -oc optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization
+python scripts/Compute_metrics.py -p PATH_TO_DATASET -sid all -g None -o path_yo_output_folder --hit_path path_to_hit_inference_folder --optim_config optim_JointsDisplacement_Poses_Betas_with_skin_surface_regularization
 ```
+
 
 ### Visualize
 These scripts produce the figures and tables of the paper. Figures are stored in the folder TODO
