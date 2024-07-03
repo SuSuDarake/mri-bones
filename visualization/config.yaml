@@ -2,6 +2,8 @@
 # ----------------------------------------------
 data_root: /media/veracrypt2/Datasets/mri_bones_dataset/
 data_release: /media/veracrypt2/Datasets/mri_bones_release_v2/
+data_release_mpi: /media/veracrypt2/Datasets/mri_bones_release_mpi/
 palette_miccai: ./data/palette_miccai.json
+data_root_mpi: /media/veracrypt2/Datasets/mpi/
 
 
