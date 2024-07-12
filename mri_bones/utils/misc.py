@@ -106,5 +106,6 @@ def chunks(lst, n):
 class _job:
     sequence_id: str
     gender: str
+    set: str
     
     
