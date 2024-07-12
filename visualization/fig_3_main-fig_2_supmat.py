@@ -15,7 +15,7 @@ import open3d as o3d
 
 def save_skel_osso_skelJ_hit_pc(subject_path, sid, gender):
     #dir = "/home/varora/PythonProjects/mri-bones/miccai_figs/fig_6_supmat_mpi"
-    dir = "/home/varora/PythonProjects/mri-bones/miccai_figs/tmp/fig2_supmat"
+    dir = "/home/varora/PythonProjects/mri-bones/miccai_figs/tmp/fig_supmat_lying_3"
     os.makedirs(dir, exist_ok=True)
     print(sid)
 
@@ -63,7 +63,9 @@ if __name__ == '__main__':
 
 
     figs = ['GKF_TSneu_', 'NASI_3394_JW'] # main
-    figs = ['TULIP00_1812_SS', 'NASI_3277_MD'] # supmat
+    #figs = ['TULIP00_1812_SS', 'NASI_3277_MD'] # supmat
+    #figs = ['NASI_3421_MK', 'PREG_3184_MW'] # supmat 2
+
 
     test_sids = [sid for sid in test_sids if sid in figs]
 

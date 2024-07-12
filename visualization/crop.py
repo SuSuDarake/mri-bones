@@ -3,7 +3,7 @@ import os
 from PIL import Image
 
 
-def crop_images_in_directory(directory_path, crop_size=(350, 1000)):
+def crop_images_in_directory(directory_path, crop_size=(300, 1000)):
     """
     Crop all PNG images in the given directory and its subdirectories to the specified size.
 
@@ -40,6 +40,6 @@ if __name__ == "__main__":
 
     path = "/home/varora/PythonProjects/mri-bones/miccai_figs/tmp/fig5_main/"
     path = "/home/varora/PythonProjects/mri-bones/miccai_figs/tmp/fig2_supmat"
-    path = "/home/varora/PythonProjects/mri-bones/miccai_figs/tmp/fig3_supmat2/"
+    path = "/home/varora/PythonProjects/mri-bones/miccai_figs/tmp/fig_mpi_supmat_2/"
 
     crop_images_in_directory(path)

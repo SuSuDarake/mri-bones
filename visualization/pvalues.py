@@ -135,8 +135,8 @@ if __name__=='__main__':
         sample1 = male['skel_skin_lin_regressor']
         sample2 = male[m]
 
-        t_stat, p_value = stats.ttest_rel(sample1, sample2)
-        #t_stat, p_value = stats.wilcoxon(sample1, sample2)
+        #t_stat, p_value = stats.ttest_rel(sample1, sample2)
+        t_stat, p_value = stats.wilcoxon(sample1, sample2)
 
         # Calculate the differences between paired observations
         differences = sample1 - sample2
@@ -177,8 +177,8 @@ if __name__=='__main__':
         sample1 = female['skel_skin_lin_regressor']
         sample2 = female[m]
 
-        t_stat, p_value = stats.ttest_rel(sample1, sample2)
-        #t_stat, p_value = stats.wilcoxon(sample1, sample2)
+        #t_stat, p_value = stats.ttest_rel(sample1, sample2)
+        t_stat, p_value = stats.wilcoxon(sample1, sample2)
 
         if manual:
             t_score = calculate_t_score(sample1, sample2)
