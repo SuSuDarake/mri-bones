@@ -96,16 +96,9 @@ def compute_pvalues(dataset_path: str, output_path: str):
     male_paths = glob(os.path.join(output_path, 'male', '**', 'results'))
     female_paths = glob(os.path.join(output_path, 'female', '**', 'results'))
 
-    male_test_splits = os.path.join(dataset_path,'male', 'test.txt')
-    female_test_splits = os.path.join(dataset_path,'female', 'test.txt')
+    male_test_sids = os.listdir(os.path.join(dataset_path, "test", 'male'))
+    female_test_sids = os.listdir(os.path.join(dataset_path, "test", 'female'))
 
-    with open(male_test_splits, 'r+') as f:
-        male_test_sids = [line.rstrip() for line in f]
-    #male_test_sids = [line.split('male_')[1].split('.')[0] for line in male_test_sids]
-
-    with open(female_test_splits, 'r+') as f:
-        female_test_sids = [line.rstrip() for line in f]
-    #female_test_sids = [line.split('male_')[1].split('.')[0] for line in female_test_sids]
 
     male = {}
     male_pval_dict = {}
@@ -229,12 +222,12 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
     # Parse for each gender
     data = {'male': [], 'female': []}
     for gender in ['female', 'male']:
-        list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
+        list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, "test", gender)))
         # Initialize metrics
         for j,model in enumerate(['osso', 'skel','new-skel', 'hit', 'osso_whole', 'skel_whole', 'new-skel_whole']):
             for i,bone in enumerate(colour_bones):
                 for sid in list_of_sids:
-                    if not os.path.isdir(os.path.join(args.dataset_path, gender, sid)):
+                    if not os.path.isdir(os.path.join(args.dataset_path, "test", gender, sid)):
                         continue
                     if(exclude is not None):
                         if sid in exclude:
@@ -245,8 +238,9 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
                         continue
                     # Set Up skeleton inference
                     just_fit_skel = True
-                    skel_inf = skeletonInference(dataset_path, sid, output_folder, description, threads, 
-                                                debug, gender, just_fit_skel, device,)
+                    job =  _job(sequence_id=sid, gender=gender,set="test")
+                    skel_inf = skeletonInference_v2(dataset_path, job, output_folder, description, threads, 
+                                                debug, just_fit_skel, device,)
                     
                     try:
                         distances = pd.read_csv(skel_inf.get_metric_file_path(key, gender, sid,'csv'),index_col=0,skiprows=1, sep='\t')
@@ -594,18 +588,9 @@ if __name__ == "__main__":
     parser.add_argument("--metrics", "-m", type=str, default='distance', nargs='+',required=False, choices = ['distance', 'skel_optim_distance', 'joint_distance'])
     args = parser.parse_args()
 
-    if('MPI' not in os.environ):
-        with open(os.path.join('data','blacklist.txt'),'r') as file:
-            exclude = file.read()
-            exclude = exclude.split('\n')
-        with open(os.path.join(args.dataset_path,'male', 'test.txt'),'r') as file:
-            test_set = file.read()
-            test_set = test_set.split('\n')
-        with open(os.path.join(args.dataset_path,'female', 'test.txt'),'r') as file:
-            test_set.extend(file.read().split('\n'))
-    else:
-        exclude = []
-        test_set = []
+
+    exclude = []
+    test_set = []
 
     # Store the name of the dataframe columns of interest
     metric_name = {'distance':['mean', 'max', 'std', 'median'], 'skel_optim_distance':['mean','max'], 'joint_distance':['Distance']}
