@@ -22,7 +22,7 @@ sys.path.append('./deps/OSSO')
 from datetime import datetime
 import torch
 
-from mri_bones.core.skeleton_inf import skeletonInference
+from mri_bones.core.skeleton_inf import skeletonInference, skeletonInference_v2
 from mri_bones.utils.misc import chunks, _job
 
 
@@ -35,9 +35,10 @@ def main(dataset_path, sequence_id, output_folder, new_regressor, description, t
     process_batch = []
     if(args.sequence_id == "all" and new_regressor is None):
         # Parse entire datase
-        for gender in ['female', 'male']:
-            list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
-            full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
+        for set in ['train', 'test']:
+            for gender in ['female', 'male']:
+                list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, set, gender)))
+                full_list.extend([ _job(sequence_id=sequence_id, gender=gender, set=set) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     if(args.sequence_id == "all" and new_regressor is not None):
         # Parse entire dataseusing test set
@@ -53,7 +54,7 @@ def main(dataset_path, sequence_id, output_folder, new_regressor, description, t
             # Filter list of sids with train set
             list_of_sids = [elem for elem in list_of_sids if elem in train_set]
             
-            full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
+            full_list.extend([ _job(sequence_id=sequence_id, gender=gender, set='test') for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     if(args.sequence_id != "all"):
         full_list = [_job(sequence_id=sequence_id, gender=gender),]
@@ -78,7 +79,7 @@ def main(dataset_path, sequence_id, output_folder, new_regressor, description, t
         if new_regressor is not None:
             skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device=device, new_regressor_path=new_regressor)
         else:
-            skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device=device,)
+            skel_inf = skeletonInference_v2(dataset_path, job, output_folder, description, threads, debug, just_fit_skel, device=device,)
         # Open log and close it at the end of the loop with session
         if(not debug):
             with open(skel_inf._log_path, "a") as log:

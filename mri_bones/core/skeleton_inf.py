@@ -84,11 +84,16 @@ class skeletonInference(object):
         self.new_skel_WHOLE_distances = {'Pelvis': []}
         self.SKEL_BONE_SEG = precompute_skel_bone_masks(device, self._gender)
         
+        # Input data
+        self._freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "img_0_freev.ply" )
+        self._smpl_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.ply" )
+        self._smpl_data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.pkl")
+        
         # Set paths
         assert os.path.exists(os.path.join(dataset_path, gender, sequence_id)), f"ensure path is okay: {os.path.join(dataset_path, gender, sequence_id)}"
         self._osso_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "osso")
         self._skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel")
-        self._new_skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel_skin_lin_regressor")
+        self._new_skel_out_path = os.path.join(output_folder, gender, f"{sequence_id}", "skel_2s_lin_regressor")
         if not os.path.exists(self._new_skel_out_path):
             self._new_skel_out_path = self._skel_out_path
         
@@ -135,16 +140,16 @@ class skeletonInference(object):
         # Read SMPL and normal pointcloud
         # TODO: change once you get the packaged data Machann and MPI have different names !!!
         
-        data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "pc")
+        data_path = self._data_path
         
         #freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0_freev.obj" )
-        freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "img_0_freev.ply" )
+        freevert_path = self._freevert_path
         
         #smpl_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0.obj" )
-        smpl_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.ply" )
+        smpl_path = self._smpl_path
         
         #smpl_data_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "result_params_0.npz")
-        smpl_data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.pkl")
+        smpl_data_path = self._smpl_data_path
 
         assert os.path.exists(data_path)
         assert os.path.exists(freevert_path)
@@ -155,7 +160,7 @@ class skeletonInference(object):
         print()
         print("# Loading ground truth pointclouds")
         for bp in colour_bones.keys():
-            pc_path = os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply") if os.path.exists(os.path.join(data_path, f"{bp}_CONTOUR_pc_corrected.ply")) else os.path.join(data_path, f"{bp}_CONTOUR_pc.ply")
+            pc_path = os.path.join(data_path, f"{bp}_pc.ply") if os.path.exists(os.path.join(data_path, f"{bp}_pc.ply")) else os.path.join(data_path, f"{bp}_CONTOUR_pc.ply")
             self._gt_pc_paths[bp] = pc_path
             assert os.path.exists(pc_path)
         
@@ -179,16 +184,16 @@ class skeletonInference(object):
         # Read SMPL and normal pointcloud
         # TODO: change once you get the packaged data Machann and MPI have different names !!!
         
-        data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "pc")
+        data_path = self._data_path
         
-        #freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0_freev.ply" )
-        freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "img_0_freev.ply" )
+        #freevert_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0_freev.obj" )
+        freevert_path = self._freevert_path
         
         #smpl_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "img_0.obj" )
-        smpl_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.ply" )
+        smpl_path = self._smpl_path
         
         #smpl_data_path = os.path.join(self._dataset_path, self._gender,self._sequence_id, "smpl", "result_params_0.npz")
-        smpl_data_path = os.path.join(self._dataset_path, self._gender, self._sequence_id, "mri_smpl.pkl")
+        smpl_data_path = self._smpl_data_path
 
         assert os.path.exists(data_path)
         assert os.path.exists(freevert_path)
@@ -243,16 +248,26 @@ class skeletonInference(object):
     def retrieve_hit_subject(self, hit_path)->str:
         if self._gender == 'female':
             subf = 'v15_pretrained_femaleB_compfixed_nomri_mribones'
+            if('MPI' in os.environ):
+                subf = 'v15_pretrained_femaleB_compfixed_nomri_mpi'
         else:
             subf = 'v15_pretrainedB_compfixed_nomri_mribones'
+            if('MPI' in os.environ):
+                subf = 'v15_pretrainedB_compfixed_nomri_mpi'
+            
         hit_path = os.path.join(hit_path, subf, 'HIT_bone_meshes', 'meshes', 'epoch=00000_step=00000')
+        if('MPI' in os.environ):
+            hit_path = os.path.join("/home/adakri/mri_data/Datasets/HIT_inference/mpi_dataset", 
+                                    subf, 'test', 'meshes', 'epoch=00000_step=00000')
         hit_skeleton_path = None
         
         for subject in os.listdir(hit_path):
             if self._sequence_id in subject:
                 hit_skeleton_path = os.path.join(hit_path, subject, 'BONE.ply')
+                if('MPI' in os.environ):
+                    hit_skeleton_path = os.path.join(hit_path, subject, 'BONE.obj')
                 
-        return hit_skeleton_path, 
+        return hit_skeleton_path
     
     def define_model_paths(self, models_to_test)->None:
         # models_to_test: ['osso', 'skel', 'skel_mri']
@@ -288,7 +303,7 @@ class skeletonInference(object):
         if hit_path is not None:
             self._hit_skeleton_path = self.retrieve_hit_subject(hit_path)
         else:
-            self._hit_skeleton_path = None
+            self._hit_skeleton_path = self.retrieve_hit_subject()
         
         if(not os.path.exists(file_npz) or F):
             if(type == 'distance'):
@@ -855,3 +870,69 @@ class skeletonInference(object):
                 })
         return  data_struct
         return
+
+
+
+class skeletonInference_v2(skeletonInference):
+    def __init__(self, dataset_path, job, output_folder, description, threads, debug, just_fit_skel, new_regressor_path=None, device='cpu') -> None:
+        # Don't inherit this
+        #super(skeletonInference, self).__init__()
+        
+        # All the changes that need to be done for the new dataset layout
+        self._dataset_path =  dataset_path
+        self._new_regressor_path = new_regressor_path
+        self._sequence_id =  job.sequence_id
+        self._output_folder =  output_folder
+        self._description = description
+        self._threads = threads
+        self._debug = debug
+        self._set = job.set
+        self._gender = job.gender
+        self._just_fit_skel = just_fit_skel
+        self._device = device
+        self._gt_pc_paths = {}
+        self.gt_pcd={}
+        
+        self.skel_distances={}
+        self.osso_distances={}
+        self.new_skel_distances={}
+        self.hit_distances = {'Pelvis': []}
+        self.osso_WHOLE_distances = {'Pelvis': []}
+        self.skel_WHOLE_distances = {'Pelvis': []}
+        self.new_skel_WHOLE_distances = {'Pelvis': []}
+        self.SKEL_BONE_SEG = precompute_skel_bone_masks(device, self._gender)
+        
+        # Set paths
+        self._pid_folder = os.path.join(dataset_path, self._set, self._gender, self._sequence_id)
+        assert os.path.exists(self._pid_folder), f"ensure path is okay: {self._pid_folder}"
+        self._osso_out_path = os.path.join(output_folder, self._gender, f"{self._sequence_id}", "osso")
+        self._skel_out_path = os.path.join(output_folder, self._gender, f"{self._sequence_id}", "skel")
+        self._new_skel_out_path = os.path.join(output_folder, self._gender, f"{self._sequence_id}", "skel_skin_lin_regressor")
+        if not os.path.exists(self._new_skel_out_path):
+            self._new_skel_out_path = self._skel_out_path
+        
+        self._results_out_path = os.path.join(output_folder, self._gender, f"{self._sequence_id}", "results")  
+        self._results_out_path_simple = os.path.join(output_folder, self._gender, f"{self._sequence_id}", "results_simple")
+        self._data_path = os.path.join(self._pid_folder, 'per_part_pc')
+        self._metrics_path = os.path.join(output_folder, "metrics")
+        
+        os.makedirs(self._metrics_path, exist_ok=True)
+        self._metrics_path_distances = os.path.join(self._metrics_path, "distances")
+        os.makedirs(self._metrics_path_distances, exist_ok=True)
+        self._log_path = os.path.join(output_folder, 'log.txt')
+        
+        # Input data
+        self._freevert_path = os.path.join(self._pid_folder, "mri_freev.ply" )
+        self._smpl_path = os.path.join(self._pid_folder, "mri_smpl.ply" )
+        self._smpl_data_path = os.path.join(self._pid_folder, "mri_smpl.pkl")
+            
+        # Manage folders
+        os.makedirs(self._output_folder, exist_ok=True)
+        os.makedirs(os.path.join(self._output_folder, self._gender, f"{self._sequence_id}"), exist_ok=True)
+        os.makedirs(self._osso_out_path, exist_ok=True)
+        os.makedirs(self._skel_out_path, exist_ok=True)
+        os.makedirs(self._results_out_path, exist_ok=True)
+        
+    def retrieve_hit_subject(self,)->str:
+        return os.path.join(self._dataset_path, self._gender,self._sequence_id, "hit.ply" )
+        

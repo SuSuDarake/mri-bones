@@ -15,7 +15,7 @@ import pickle
 import json
 import torch
 import numpy as np
-from mri_bones.core.skeleton_inf import skeletonInference
+from mri_bones.core.skeleton_inf import skeletonInference,skeletonInference_v2
 from mri_bones.utils.misc import chunks, _job
 from mri_bones.utils.bones import colour_bones
 from glob import glob
@@ -38,9 +38,10 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
     process_batch = []
     if(sequence_id == "all"):
         # Parse entire datase
-        for gender in ['female', 'male']:
-            list_of_sids = sorted([j for j in os.listdir(os.path.join(dataset_path, gender)) if os.path.isdir(os.path.join(dataset_path, gender,j))])
-            full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
+        for set in ['train', 'test']:
+            for gender in ['female', 'male']:
+                list_of_sids = sorted([j for j in os.listdir(os.path.join(dataset_path, set, gender)) if os.path.isdir(os.path.join(dataset_path, gender,set, j))])
+                full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     else:
         full_list = [_job(sequence_id=sequence_id, gender=gender),]
@@ -60,7 +61,7 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         
         if job.sequence_id not in os.listdir(os.path.join(output_folder,job.gender)):
             continue
-        if job.sequence_id not in test_set:
+        if job.sequence_id not in test_set and len(test_set)!=0:
             continue
         
         sequence_id_, gender_ = job.sequence_id, job.gender
@@ -73,7 +74,7 @@ def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config
         print()
         print(f"Processing {sequence_id_} from gender: {gender_} out of path {dataset_path}")
         print()
-        skel_inf = skeletonInference(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device = device,)
+        skel_inf = skeletonInference_v2(dataset_path, sequence_id_, output_folder, description, threads, debug, gender_, just_fit_skel, device = device,)
         for metric in metrics_list:
             if metric=='skel_optim_distance' and not set(optim_config).issubset(set(os.listdir(
                                                           os.path.join(output_folder,gender_,sequence_id_)
@@ -240,7 +241,7 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
                             continue
                     if sid not in os.listdir(os.path.join(output_folder,gender)):
                         continue
-                    if sid not in test_set:
+                    if sid not in test_set and len(test_set)!=0:
                         continue
                     # Set Up skeleton inference
                     just_fit_skel = True
@@ -287,10 +288,11 @@ def generate_boxplots(dataset_path,  output_folder, metric, key='',description='
         df = df[df['model']!='HIT']
         
         # Pvalues
-        json_file_female = os.path.join(output_folder, 'pvalues_female.json')
-        json_file_male = os.path.join(output_folder, 'pvalues_male.json')
-        p_male = json.load(open(json_file_male, 'r'))
-        p_female = json.load(open(json_file_female, 'r'))
+        if('MPI' not in os.environ):
+            json_file_female = os.path.join(output_folder, 'pvalues_female.json')
+            json_file_male = os.path.join(output_folder, 'pvalues_male.json')
+            p_male = json.load(open(json_file_male, 'r'))
+            p_female = json.load(open(json_file_female, 'r'))
         
         def convert_pvalue_to_asterisks(pvalue):
             if pvalue <= 0.0001:
@@ -592,14 +594,18 @@ if __name__ == "__main__":
     parser.add_argument("--metrics", "-m", type=str, default='distance', nargs='+',required=False, choices = ['distance', 'skel_optim_distance', 'joint_distance'])
     args = parser.parse_args()
 
-    with open(os.path.join('data','blacklist.txt'),'r') as file:
-        exclude = file.read()
-        exclude = exclude.split('\n')
-    with open(os.path.join(args.dataset_path,'male', 'test.txt'),'r') as file:
-        test_set = file.read()
-        test_set = test_set.split('\n')
-    with open(os.path.join(args.dataset_path,'female', 'test.txt'),'r') as file:
-        test_set.extend(file.read().split('\n'))
+    if('MPI' not in os.environ):
+        with open(os.path.join('data','blacklist.txt'),'r') as file:
+            exclude = file.read()
+            exclude = exclude.split('\n')
+        with open(os.path.join(args.dataset_path,'male', 'test.txt'),'r') as file:
+            test_set = file.read()
+            test_set = test_set.split('\n')
+        with open(os.path.join(args.dataset_path,'female', 'test.txt'),'r') as file:
+            test_set.extend(file.read().split('\n'))
+    else:
+        exclude = []
+        test_set = []
 
     # Store the name of the dataframe columns of interest
     metric_name = {'distance':['mean', 'max', 'std', 'median'], 'skel_optim_distance':['mean','max'], 'joint_distance':['Distance']}
@@ -618,14 +624,14 @@ if __name__ == "__main__":
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
     compute_metrics = True
     if compute_metrics:
-        main(**vars(args), device=device, metrics_list = metrics_list.keys(),test_set=test_set,)
+        main(**vars(args), device=device, metrics_list = metrics_list.keys(), test_set=test_set,)
     
     for key in metrics.keys():
         if key == 'distance':
             for metric in metrics[key]:
                 json_file_female = os.path.join(args.output_folder, 'pvalues_female.json')
                 json_file_male = os.path.join(args.output_folder, 'pvalues_male.json')
-                if(os.path.exists(json_file_male) and os.path.exists(json_file_female) and not args.force_recompute ):
+                if(os.path.exists(json_file_male) and os.path.exists(json_file_female) and not args.force_recompute):
                     print(f"Loading cached p_values from {json_file_female} and {json_file_male}")
                 else:      
                     compute_pvalues(dataset_path=args.dataset_path, output_path=args.output_folder)

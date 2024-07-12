@@ -49,9 +49,10 @@ def main(dataset_path, sequence_id, output_folder, optim_config, description, th
     process_batch = []
     if(args.sequence_id == "all"):
         # Parse entire datase
-        for gender in ['female', 'male']:
-            list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, gender)))
-            full_list.extend([ _job(sequence_id=sequence_id, gender=gender) for sequence_id in list_of_sids])
+        for set in ['train', 'test']:
+            for gender in ['female', 'male']:
+                list_of_sids = sorted(os.listdir(os.path.join(args.dataset_path, set, gender)))
+                full_list.extend([ _job(sequence_id=sequence_id, gender=gender,set=set) for sequence_id in list_of_sids])
         process_batch = list(chunks(full_list, batch_size)) 
     else:
         full_list = [_job(sequence_id=sequence_id, gender=gender),]
@@ -81,12 +82,14 @@ def main(dataset_path, sequence_id, output_folder, optim_config, description, th
         print()
         print(f"Running batch {batch}")
         print()
+        per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device, log, eval, force)
+
         # Run wrapper for batch optim
-        try:
-            per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device, log, eval, force)
-        except Exception as e:
-            print(e)
-            continue        
+        #try:
+        #    per_batch_func(dataset_path, batch, output_folder, optim_config, description, threads, debug, watch_job, visualize, device, log, eval, force)
+        #except Exception as e:
+        #    print(e)
+        #    continue        
             
             
     # CLose log
@@ -111,7 +114,7 @@ if __name__ == "__main__":
                         help="Optional description to add to the output file.")
     parser.add_argument('-g', '--gender', help='Gender of the subject to infer', required=True, choices=['female', 'male','None'], )
     parser.add_argument("--threads", "-t", type=int, default=1, required=False)
-    parser.add_argument("--batch_size", "-bs", type=int, default=2, required=False)
+    parser.add_argument("--batch_size", "-bs", type=int, default=1, required=False)
     parser.add_argument("--debug", action="store_true", required=False)
     parser.add_argument("--eval", action="store_true", required=False)
     parser.add_argument("--visualize", action="store_true", required=False)
