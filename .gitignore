@@ -167,6 +167,7 @@ data_processing/core/helper/debug_contours/*
 /logs/
 *.png
 *.txt
+!LICENSE.txt
 packaged_data/*
 *.npz
 *.jpg

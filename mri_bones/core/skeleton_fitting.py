@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -37,6 +37,10 @@ import trimesh
 from psbody.mesh import Mesh
 from mri_bones.utils.process_geom import get_submesh
 
+
+""" 
+Skeleton fitting classes, deals with outputs and optimizations
+"""
 
 # Cached as globs
 GT_BONES = colour_bones.keys()

@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -24,6 +24,10 @@ import torch
 
 from mri_bones.core.skeleton_inf import skeletonInference, skeletonInference_v2
 from mri_bones.utils.misc import chunks, _job
+
+"""
+Launh OSSO and SKEL fitting for surface pointcloud data. Creating the baselines. 
+"""
 
 
 def main(dataset_path, sequence_id, output_folder, new_regressor, description, threads, debug, gender, just_fit_skel, batch_size, splits_path, start_from, device='cpu'):
@@ -135,52 +139,3 @@ if __name__ == "__main__":
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
     main(**vars(args), device=device) 
         
-        
-"""
-x=np.save('hit.npy'); y=np.load('osso.npy')
-
-# Get nice looking box plot
-labels = ['OSSO', 'HIT']
-
-fig, ax1 = plt.subplots()
-
-# rectangular box plot
-bplot1 = ax1.boxplot([x*1000.,y*1000.],
-                     vert=True,  # vertical box alignment
-                     patch_artist=True,  # fill with color
-                     labels=labels,  # will be used to label x-ticks
-                     showfliers=False,)
-ax1.set_title('Mean prediction distance to ground truth bone segmentations (mm)')
-
-# fill with colors
-colors = ['pink', 'lightblue', 'lightgreen']
-for bplot in (bplot1):
-    for patch, color in zip(bplot1['boxes'], colors):
-        patch.set_facecolor(color)
-
-# adding horizontal grid lines
-#ax1.yaxis.grid(True)
-#ax1.set_xlabel('Three separate samples')
-#ax1.set_ylabel('Observed values')
-
-
-"""
-
-"""
-import matplotlib.pyplot as plt; fig = plt.figure()
-ax = fig.add_subplot(111, projection = '3d')
-p = ax.scatter(np.asarray(gt_pc.points)[:,0], np.asarray(gt_pc.points)[:,1], np.asarray(gt_pc.points)[:,2], c = np.asarray(pc_dists)*1000., vmin=5., vmax=20., s=0.5, cmap='viridis')
-plt.colorbar(p, label="Point cloud distances",fraction=0.05)
-fig.tight_layout()
-ax.set_aspect('equal', adjustable='box'); 
-
-# Hide grid lines
-ax.grid(False)
-
-# Hide axes ticks
-ax.set_xticks([])
-ax.set_yticks([])
-ax.set_zticks([])
-plt.axis('off')
-plt.show()
-"""

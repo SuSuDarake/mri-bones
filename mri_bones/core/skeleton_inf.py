@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -37,6 +37,12 @@ import open3d as o3d
 import copy
 
 import deps.SKEL.skel.config as skel_config  
+
+
+""" 
+Inference class 
+"""
+
 
 def load_geometries(source_path, target_path, source_type='pc', target_type='pc'):
     if source_type == 'pc':

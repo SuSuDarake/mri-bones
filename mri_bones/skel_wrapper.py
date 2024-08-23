@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -29,6 +29,9 @@ from skel.alignment.aligner import SkelFitter, load_smpl_seq
 from skel.skel_model import SKEL
 from aitviewer.renderables.skel import SKELSequence
 
+"""
+SKEL wrapper, launches model baseline
+"""
 
 def skel_wrapper(func):
     # Change directories for skell funcs

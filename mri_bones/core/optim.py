@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -29,9 +29,12 @@ import pickle
 from pytorch3d.structures import Meshes
 
         
+""" 
+Core optim function
+"""
+
 
 #==========================================================================     
-# TODO: Create something more generic (in the amalthea spirit but more modular), need may arise for mesh to mesh reg ?
 
 #@profile_each_line
 def optim_func(stages, skel_opt, skel_layer ,gt_bones_batch_dict, visualize, watch_job, device,debug):

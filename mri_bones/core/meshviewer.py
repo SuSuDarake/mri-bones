@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -21,6 +21,12 @@ import numpy as np
 import trimesh
 import pyrender
 from mri_bones.utils.bones import colour_bones, SKEL_COLOR
+
+
+""" 
+Debug renderer of in optimization geometry rendering.
+"""
+
 
 # Fixes patchify material and inconsistent alpha channels on smaller monitor (why dunno, probably an out of date backend of openGL)
 import os
@@ -75,6 +81,8 @@ def look_at_rotation(
     R = torch.cat((x_axis[:, None, :], y_axis[:, None, :], z_axis[:, None, :]), dim=1)
     return R.transpose(1, 2).cpu().numpy()
 
+# Viewer for meshes, pointclouds and landmarks. Intrfaces nicely with optimization
+# Opaque so no doc :)
 class MeshViewer(object):
 
     def __init__(self, width=1200, height=800,

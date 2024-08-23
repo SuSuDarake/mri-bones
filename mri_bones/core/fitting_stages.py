@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -25,6 +25,12 @@ import torch
 import numpy as np
 import os
 
+"""
+Ftting stages class
+Includes default optimizer weights, configuration and stages for the different opt schemes
+As well as, the generic data classes for seamless interfacing
+"""
+
 
 #=========================================================================
 # All lbfgs
@@ -50,8 +56,7 @@ default_weights = {
 
             }
 #==========================================================================
-# Mono stage for now
-# Conformant with pack dataclass
+# Conformant with pack dataclass, gives back fitting stage config and passes variables
 def get_fitting_stages(poses=None, betas=None, trans=None, dJ=None, per_bone_scale=None, debug=False, **kwargs):
     fitting_stages = {
         "optim_JointsDisplacement_hierarchical":
@@ -603,7 +608,7 @@ class generic_pack(Mapping):
                     setattr(cls_, field.name, getattr(cls, field.name)[bidx])
             cls.save(fn)
 
-
+# Generic param class 
 @dataclass
 class param_pack(generic_pack):
     dJ: torch.tensor = None
@@ -625,6 +630,7 @@ class param_pack(generic_pack):
                 setattr(cls, field.name, to_params(getattr(self, field.name)))
         return cls
         
+# Generic results class 
 @dataclass
 class results_pack(generic_pack):
     v2p_dist: torch.tensor = None

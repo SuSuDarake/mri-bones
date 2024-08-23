@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -21,6 +21,9 @@ from psbody.mesh import Mesh
 import numpy as np
 import torch
 
+"""
+Pre Compute lookup tables for the bone/pet to vertex/face in SKEL. These files are prvided but the scripts to compute them are made available. 
+"""
 
 for gender in ['male', 'female']:
     skel_layer = SKEL(model_path = skel_config.skel_folder, gender=gender, )

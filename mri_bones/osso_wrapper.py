@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -27,6 +27,10 @@ from mri_bones.utils.misc import modules_aesthetic_wrapper
 from osso.utils.inference import infer_skeleton
 from osso.utils.pose_skeleton import pose_skeleton
 from osso.utils.star_registration import register_star
+
+"""
+OSSO wrapper, launches model baseline
+"""
 
 # TODO: Run osso as multithredaded script ?
 # Does chumpy use multi proc ?

@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -35,8 +35,12 @@ from glob import glob
 from tqdm import tqdm
 
 
+"""
+Compute metrics for evaluation
+"""
+
 def main(dataset_path, sequence_id, force_recompute, output_folder, optim_config, description, threads, debug, gender, batch_size, test, device='cpu'):
-    # TODO: for now the skeleton inference and metric computation (distance and BBx) is sequential
+    # NOTE: for now the skeleton inference and metric computation (distance and BBx) is sequential
     
     #-------------------------------------------------------------------------------------------
     # Split you data into chunks

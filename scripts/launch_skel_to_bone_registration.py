@@ -1,4 +1,4 @@
-# Copyright 2024 adakri
+# Author 2024 Abdelmouttaleb Dakri
 # 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -25,6 +25,11 @@ import torch
 from mri_bones.core.skeleton_inf import skeletonInference
 from mri_bones.core.skeleton_fitting import skeletonFitting
 from mri_bones.utils.misc import chunks, _job, exception_handle_factory
+
+
+"""
+Launch Skeleton registration to bone ground truth data.
+"""
 
 #assert "RELEASE" in os.environ, "Specifiy RELEASE mode, 0 or 1"
 
