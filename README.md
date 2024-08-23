@@ -66,6 +66,7 @@ git clone https://github.com/MPI-IS/mesh.git
 Next install the dependencies:
 ```bash
 cd deps/SKEL
+git checkout b978c744d2271dfb3c80fc667518c4645b5e638c
 pip install git+https://github.com/mattloper/chumpy 
 pip install -e .
 cd ..
@@ -82,6 +83,8 @@ cd ..
 cd mesh
 make all
 ```
+
+After installation, please make sure to install the appropriate models for SKEL and OSSO in their respective repositories in [the troubleshooting section](./deps/Readme.md)
 
 ## Release To-Do
 - [ ] fix input and out to all sripts to respect new data structure
@@ -230,6 +233,20 @@ Furthermore, each subject has a `[GENDER]` in `['male', 'female']` and a subject
 
 # Method
 ### MRI-Bones
+### Run Baselines
+For a given subject with `[GENDER]` and `[SID]`, the baselines (OSSO and SKEL) can be obtained from:
+```
+python scripts/launch_osso_skel_smpl.py -p [INPUT-DATA-ROOT] -sid [SID] -g [GENDER] -o [OUTPUT-RESULTS-PATH] --just_fit_skel
+```
+- OSSO: given the SMPL mesh, we fit STAR and infer the OSSO skeleton, which is saved in `[OUTPUT-RESULTS-PATH]/[GENDER]/[SID]/osso/mri_smpl_skel_posed.ply`
+
+- SKEL: using the existing joint regressors from SKEL (see: `./deps/models/skel_model_v1.1/skel_{GENDER}.ply`), given the SMPL mesh, we infer the SKEL skeleton, which is saved in `[OUTPUT-RESULTS-PATH]/[GENDER]/[SID]/skel/skel_inf.ply`
+
+To run the script for all subjects, use:
+```
+python scripts/launch_osso_skel_smpl.py -p [INPUT-DATA-ROOT] -sid all -g None -o [OUTPUT-RESULTS-PATH] --just_fit_skel
+```
+
 To get the ground-truth skeleton mesh `skel_mri.ply` to compare against, we optimize SKEL to fit to the GT multibone pointcloud.
 Run the following:
 ```
@@ -256,19 +273,6 @@ python scripts/launch_osso_skel_smpl.py -p [INPUT-DATA-ROOT] -sid all -g [GENDER
 ```
 
 # Evaluation
-### Run Baselines
-For a given subject with `[GENDER]` and `[SID]`, the baselines (OSSO and SKEL) can be obtained from:
-```
-python scripts/launch_osso_skel_smpl.py -p [INPUT-DATA-ROOT] -sid [SID] -g [GENDER] -o [OUTPUT-RESULTS-PATH] --just_fit_skel
-```
-- OSSO: given the SMPL mesh, we fit STAR and infer the OSSO skeleton, which is saved in `[OUTPUT-RESULTS-PATH]/[GENDER]/[SID]/osso/mri_smpl_skel_posed.ply`
-
-- SKEL: using the existing joint regressors from SKEL (see: `./deps/models/skel_model_v1.1/skel_{GENDER}.ply`), given the SMPL mesh, we infer the SKEL skeleton, which is saved in `[OUTPUT-RESULTS-PATH]/[GENDER]/[SID]/skel/skel_inf.ply`
-
-To run the script for all subjects, use:
-```
-python scripts/launch_osso_skel_smpl.py -p [INPUT-DATA-ROOT] -sid all -g None -o [OUTPUT-RESULTS-PATH] --just_fit_skel
-```
 
 ### Compute Metrics
 Compute metrics with the addition of the optimized bones as a model:
