@@ -86,18 +86,6 @@ make all
 
 After installation, please make sure to install the appropriate models for SKEL and OSSO in their respective repositories in [the troubleshooting section](./deps/Readme.md)
 
-## Release To-Do
-- [ ] fix input and out to all sripts to respect new data structure
-- [ ] set up the SMPL(H)/SKEL/OSSO models in a specific data folder
-- [ ] upload release data and add link
-- [ ] decide if to keep freeverts (not needed but assert in legacy SKEL code)
-- [ ] confirm with abdel if individual bone pc are also needed (pelvis, femur, humerus,...): `Line 159: mri-bones/core/skeleton_inf.py`
-- [ ] lin_regressor.py requires splits files in results/packaged_data/. Redirect this path
-- [ ] launch_osso_skel_smpl.py for new_regressors is run individually for each gender. It required the splits path explicitly. This can be improved
-- [ ] adjust dataloader path to access release structure - for all methods, call the same get_pc, get_skin_pc.... For input and output
-- [ ] Run hit with and without freeverts on test subjects
-- [ ] Merge validation into train once old results reproduced (or remove because we dont use validation set)
-- [ ] add links to data/pelvis_nosacrum_face_indices_female.pkl.. if needed
 
 # Data
 The data is available for download [HERE](link). For each subject, we release:
@@ -283,7 +271,7 @@ python scripts/Compute_metrics.py -p PATH_TO_DATASET -sid all -g None -o path_yo
 
 
 ### Visualize
-These scripts produce the figures and tables of the paper. Figures are stored in the folder TODO
+These scripts produce the figures and tables of the paper.
 #### Figure 1 in main 
 ```
 python visualization/fig_1_main.py
