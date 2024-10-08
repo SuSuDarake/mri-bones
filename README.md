@@ -88,7 +88,7 @@ After installation, please make sure to install the appropriate models for SKEL 
 
 
 # Data
-The data is available for download [HERE](link). For each subject, we release:
+The data is available for download [HERE](https://3dbones.is.tue.mpg.de/). For each subject, we release:
 - Input
   - multibone skeleton pointclouds
   - skin pointclouds
